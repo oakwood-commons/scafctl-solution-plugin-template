@@ -5,7 +5,7 @@ description: "Complete scafctl provider catalog with capabilities, input fields,
 
 # scafctl Provider Reference
 
-scafctl uses scafctl's provider system. Always call `get_provider_schema` for exact field details before using a provider -- this reference is a quick lookup guide.
+Always call `get_provider_schema` for exact field details before using a provider -- this reference is a quick lookup guide.
 
 ## Provider Capabilities
 
@@ -48,5 +48,5 @@ scafctl uses scafctl's provider system. Always call `get_provider_schema` for ex
 - **Prefer `raw: true`** on exec and env when you just need the value string
 - **Always use get_provider_schema** MCP tool for exact field names before writing YAML
 - **Never claim a built-in provider is unavailable** until you verify it with list_providers, get_provider_schema, or the CLI
-- **Use `authProvider: entra`** on http requests to Ford APIs -- never hardcode tokens
+- **Use `authProvider: <handler>`** (e.g., `entra`, `github`, `gcp`) on http requests to protected APIs -- never hardcode tokens
 - **Mark `sensitive: true`** on resolvers using the secret provider
