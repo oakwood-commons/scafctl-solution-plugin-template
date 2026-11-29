@@ -76,7 +76,7 @@ For details, see the [configuration guide](./docs/config.md).
 For details, see the [documentation](./docs/config.md).
 
 # Bare URL -- only use when displaying the actual URL is the point
-Visit <https://docs.ford.com/gcp> for platform docs.
+Visit <https://docs.example.com/platform> for platform docs.
 ~~~
 
 ## Emphasis

@@ -1,9 +1,9 @@
 ---
-description: "scafctl: Verify MCP tool exposure, auth, and platform/catalog readiness at session start"
+description: "scafctl: Verify MCP tool exposure, auth, and catalog readiness at session start"
 tools:
   - terminal
   - scafctl/*
-argument-hint: "Optionally specify which tool categories you want ready (for example: platform, ServiceNow, catalog)"
+argument-hint: "Optionally specify which tool categories you want ready (for example: core, plugins, catalog)"
 ---
 
 Run a scafctl MCP startup readiness check for the current session.
@@ -41,15 +41,13 @@ Run:
 scafctl version
 ~~~
 
-Compare the installed version against the latest 1.x release. If not on the
-latest, suggest upgrading before proceeding. Only 1.x versions matter
-(latest alpha/beta/GA).
+Compare the installed version against the latest release. If not on the
+latest, suggest upgrading before proceeding.
 
 Speed guidance:
-- Prefer MCP `get_version` for installed version.
-- For latest version, query a minimal endpoint first (`/releases/latest`) and only
-  fetch full release lists if needed to resolve latest 1.x.
-- Do not call broad release/history endpoints unless minimal checks are inconclusive.
+- Prefer MCP `get_version` (which returns `version`, `latestVersion`, and `updateRequired`).
+- If falling back to GitHub API, query `/releases/latest` first and do not call
+  broad release/history endpoints unless minimal checks are inconclusive.
 
 ### Step 2: Verify server-side tool registration
 
@@ -88,21 +86,14 @@ Speed guidance:
 `catalog_search`, `catalog_list_solutions`, `catalog_list_platforms`,
 `catalog_list_registered`, `catalog_inspect`
 
-**Platform** (requires Entra auth):
-`platform_assets_query`, `platform_services_query`,
-`platform_docs_search`, `platform_docs_list_sites`
+**Plugins**:
+`list_plugins`, `package_plugin`, `catalog_list_plugins`, `get_plugin_cache_path`
 
-**ServiceNow** (requires Entra auth):
-`platform_servicenow_create_incident`, `platform_servicenow_get_incident`,
-`platform_servicenow_search_incidents`, `platform_servicenow_search_kb`,
-`platform_servicenow_update_incident`
-
-**Migration**:
-`migrate_discover_solutions`, `migrate_solution`,
-`migrate_validate_converted`, and other `migrate_*` tools
+**State**:
+`state_list`, `state_get`, `state_show`, `state_set`, `state_delete`
 
 **Configuration and auth**:
-`auth_status`, `get_version`, `get_config`
+`auth_status`, `list_auth_handlers`, `get_version`, `get_config`
 
 ### Step 3: Verify authentication
 
@@ -113,9 +104,9 @@ scafctl auth status
 ~~~
 
 Check for:
-- **GitHub** auth: needed for github provider, catalog operations
-- **Entra** auth: needed for platform, ServiceNow, and Ford API tools
-- **ford-quay** auth: needed for catalog push/pull from Ford registry
+- **GitHub** auth: needed for github provider and `ghcr.io` catalog push/pull
+- **Entra** auth: needed for Entra-protected cloud APIs
+- **GCP** auth: needed for Google Cloud APIs and Artifact Registry catalogs
 
 If auth handlers are missing or expired, tell the user which tool
 categories will not work and how to authenticate:
@@ -123,7 +114,7 @@ categories will not work and how to authenticate:
 ~~~text
 scafctl auth login github
 scafctl auth login entra
-scafctl auth login ford-quay
+scafctl auth login gcp
 ~~~
 
 Speed guidance:
@@ -138,16 +129,15 @@ server is reachable from the chat runtime (not just from the terminal).
 If the MCP call fails, the server may not be configured. Check
 `.vscode/mcp.json` for the scafctl server entry.
 
-If the user requested specific tool categories (platform, ServiceNow,
+If the user requested specific tool categories (core, plugins,
 catalog), attempt to call a lightweight tool from that category to
 confirm it works end-to-end.
 
 Category probes (prefer these low-cost calls):
 - Core reachability: `get_version` or `auth_status`
+- Discovery: `list_providers`
+- Plugins: `list_plugins`
 - Catalog: `get_config(section: catalogs)` (source of truth) + `catalog_list_registered` (consistency check)
-- Platform docs: `platform_docs_list_sites`
-- Platform assets: `platform_assets_query` with minimal fields
-- ServiceNow: `platform_servicenow_search_kb` with `limit: 1`
 
 Do not use expensive or write-capable operations for readiness probes.
 
@@ -166,8 +156,8 @@ Give a short summary:
 - Always distinguish between "tool registered server-side" and "tool
   callable from chat" -- these can differ
 - Do not claim a tool is unavailable until both checks are done
-- For ServiceNow tools, remind the user that explicit confirmation is
-  required before creating or updating incidents
+- Remind the user that explicit confirmation is required before running
+  write-capable or state-mutating operations
 - Keep the summary concise -- use a table for category status
 - If a check fails, report exactly which check failed and continue remaining checks when safe
 - Prefer "degraded" over "unavailable" when registration exists but runtime/auth probe fails
