@@ -109,7 +109,11 @@ spec:
           - provider: <% .provider_name %>
             inputs:
               value:
+<%- if $hasFrom %>
+                expr: "string(__self.result)"
+<%- else %>
                 expr: "__self"
+<%- end %>
 <%- end %>
 <%- if $hasValidation %>
       validate:
@@ -117,7 +121,11 @@ spec:
           - provider: <% .provider_name %>
             inputs:
               value:
+<%- if or $hasFrom $hasTransform %>
+                expr: "string(__self.result)"
+<%- else %>
                 expr: "__self"
+<%- end %>
 <%- end %>
 <%- end %>
 
@@ -146,7 +154,11 @@ spec:
         inputs:
           type: success
           message:
+<%- if or $hasFrom $hasTransform %>
+            expr: '"<% .provider_name %> resolved: " + string(_.exampleValue.result)'
+<%- else %>
             expr: '"<% .provider_name %> resolved: " + string(_.exampleValue)'
+<%- end %>
 <%- else %>
       report:
         description: Confirm the <% .provider_name %> plugin is registered

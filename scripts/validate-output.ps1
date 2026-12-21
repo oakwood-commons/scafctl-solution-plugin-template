@@ -95,6 +95,12 @@ function Invoke-ValidateVariant {
         Write-Host '  Validating examples/solution.yaml...'
         & scafctl validate -f examples/solution.yaml
         if ($LASTEXITCODE -ne 0) { throw 'scafctl validate -f examples/solution.yaml failed' }
+
+        if ($PluginType -eq 'provider') {
+            Write-Host '  Running examples/solution.yaml...'
+            & scafctl run solution -f examples/solution.yaml
+            if ($LASTEXITCODE -ne 0) { throw 'scafctl run solution -f examples/solution.yaml failed' }
+        }
     }
     finally {
         $env:XDG_DATA_HOME = $prevXdgData
@@ -130,6 +136,7 @@ try {
 
     if (-not $PluginType -or $PluginType -eq 'provider') {
         Invoke-ValidateVariant -PluginType 'provider' -Name 'scafctl-plugin-validate-provider' -ArtifactName 'validate-provider' -Capabilities 'from,transform,action,validation,state,kubeconfig'
+        Invoke-ValidateVariant -PluginType 'provider' -Name 'scafctl-plugin-validate-from' -ArtifactName 'validate-from' -Capabilities 'from,transform,validation'
         Invoke-ValidateVariant -PluginType 'provider' -Name 'scafctl-plugin-validate-state' -ArtifactName 'validate-state' -Capabilities 'state,kubeconfig'
     }
 

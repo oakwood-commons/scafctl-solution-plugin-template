@@ -96,6 +96,11 @@ validate_variant() {
 
     echo "  Validating examples/solution.yaml..."
     XDG_DATA_HOME="${xdg_data}" XDG_CACHE_HOME="${xdg_cache}" scafctl validate -f examples/solution.yaml
+
+    if [ "${plugin_type}" = "provider" ]; then
+      echo "  Running examples/solution.yaml..."
+      XDG_DATA_HOME="${xdg_data}" XDG_CACHE_HOME="${xdg_cache}" scafctl run solution -f examples/solution.yaml
+    fi
   )
 
   echo ""
@@ -106,6 +111,7 @@ PLUGIN_TYPE="${VALIDATE_PLUGIN_TYPE:-}"
 
 if [ -z "${PLUGIN_TYPE}" ] || [ "${PLUGIN_TYPE}" = "provider" ]; then
   validate_variant "provider" "scafctl-plugin-validate-provider" "validate-provider" "from,transform,action,validation,state,kubeconfig"
+  validate_variant "provider" "scafctl-plugin-validate-from" "validate-from" "from,transform,validation"
   validate_variant "provider" "scafctl-plugin-validate-state" "validate-state" "state,kubeconfig"
 fi
 

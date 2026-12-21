@@ -1071,8 +1071,8 @@ spec:
             message: "Generated AGENTS.md should document scafctl action commands"
           - expression: '__output.output_files.exists(e, e.path == "REVIEW.md" && e.content.contains("independent final reviewer"))'
             message: "Generated REVIEW.md should define the review contract"
-          - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("kind: provider") && e.content.contains("name: test"))'
-            message: "Generated examples/solution.yaml should declare the provider plugin"
+          - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("kind: provider") && e.content.contains("name: test") && e.content.contains("string(_.exampleValue.result)"))'
+            message: "Generated examples/solution.yaml should declare the provider plugin and unwrap result"
           - expression: '__output.output_files.exists(e, e.path == ".github/prompts/go-review.prompt.md")'
             message: "Static AI files should be included in final output"
           - expression: '__output.output_files.exists(e, e.path == ".github/copilot-instructions.md" && e.content.contains("REVIEW.md") && e.content.contains("AGENTS.md") && !e.content.contains("task ") && !e.content.contains("CATALOG_PUSH_TOKEN"))'
