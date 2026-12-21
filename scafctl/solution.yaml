@@ -875,7 +875,7 @@ spec:
 
       # Enable vulnerability alerts
       enable-vulnerability-alerts:
-        description: "Enable Dependabot vulnerability alerts"
+        description: "Enable GitHub vulnerability alerts"
         provider: github
         when:
           expr: '_.create_repo == "true"'
@@ -883,21 +883,6 @@ spec:
         continueOnError: true
         inputs:
           operation: enable_vulnerability_alerts
-          owner:
-            expr: '_.module.replace("github.com/", "").split("/")[0]'
-          repo:
-            expr: '_.module.replace("github.com/", "").split("/")[1]'
-
-      # Enable automated security fixes
-      enable-automated-security-fixes:
-        description: "Enable Dependabot automated security fixes"
-        provider: github
-        when:
-          expr: '_.create_repo == "true"'
-        dependsOn: [enable-vulnerability-alerts]
-        continueOnError: true
-        inputs:
-          operation: enable_automated_security_fixes
           owner:
             expr: '_.module.replace("github.com/", "").split("/")[0]'
           repo:
@@ -1170,8 +1155,8 @@ spec:
             message: "Static AI files should not be treated as templates"
           - expression: '__output.output_files.exists(e, e.path == ".github/CODEOWNERS" && e.content.contains("* @test/maintainers"))'
             message: "Default CODEOWNERS should render @<registry_owner>/maintainers team handle"
-          - expression: '__output.output_files.exists(e, e.path == ".github/dependabot.yml" && e.content.contains("applies-to: security-updates"))'
-            message: "Generated dependabot.yml should separate version-updates and security-updates"
+          - expression: '!__output.output_files.exists(e, e.path == ".github/dependabot.yml")'
+            message: "Legacy dependabot.yml must not be generated (managed centrally by Renovate)"
           - expression: '__output.output_files.exists(e, e.path == ".github/workflows/ci.yaml" && e.content.contains("oakwood-commons/.github/.github/workflows/go-ci.yml@v1") && e.content.contains("plugin_name: test") && e.content.contains("plugin_kind: provider") && e.content.contains("binary_name: scafctl-plugin-test"))'
             message: "Generated ci.yaml should call reusable go-ci.yml@v1"
           - expression: '__output.output_files.exists(e, e.path == ".github/workflows/release.yaml" && e.content.contains("oakwood-commons/.github/.github/workflows/plugin-release.yml@v1") && e.content.contains("plugin_name: test") && e.content.contains("plugin_kind: provider"))'
@@ -1317,6 +1302,8 @@ spec:
             message: "Auth-handler should not include dco.yaml"
           - expression: '!__output.output_files.exists(e, e.path == ".github/workflows/codeql.yaml")'
             message: "Auth-handler should not include codeql.yaml"
+          - expression: '!__output.output_files.exists(e, e.path == ".github/dependabot.yml")'
+            message: "Auth-handler should not include dependabot.yml"
           - expression: '!__output.output_files.exists(e, e.content.contains("CATALOG_PUSH_TOKEN"))'
             message: "Auth-handler output must not reference CATALOG_PUSH_TOKEN"
           - expression: '!__output.output_files.exists(e, e.path.endsWith("provider.go"))'

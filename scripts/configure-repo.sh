@@ -119,9 +119,6 @@ fi
 echo "  Enabling vulnerability alerts..."
 gh api -X PUT "repos/${FULL}/vulnerability-alerts" 2>/dev/null || true
 
-echo "  Enabling automated security fixes..."
-gh api -X PUT "repos/${FULL}/automated-security-fixes" 2>/dev/null || true
-
 # ── Copilot Autofix / Code Scanning / CodeQL Default Setup ────────────────────
 echo "  Enabling advanced security and secret scanning..."
 gh api -X PATCH "repos/${FULL}" \
