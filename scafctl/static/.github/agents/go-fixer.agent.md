@@ -14,7 +14,7 @@ You are an expert Go code fixer for a **scafctl plugin repository**. You fix cod
 ### Phase 1: Identify Issues
 
 Read the conversation context to find what needs fixing. Sources include:
-- Build/vet/lint errors (run `go build ./...`, `go vet ./...`, `task lint` if not already done)
+- Build/vet/lint errors (run `go build ./...`, `go vet ./...`, `scafctl run action lint` if not already done)
 - Code review findings (from go-reviewer)
 - PR review comments with thread IDs (from pr-reviewer)
 - Test failures
@@ -32,17 +32,17 @@ After all fixes are applied, run in this order:
 
 1. `go build ./...` -- must compile
 2. `go vet ./...` -- no warnings
-3. `task lint` -- no lint issues
-4. `task test` -- all tests pass
+3. `scafctl run action lint` -- no lint issues
+4. `scafctl run action test` -- all tests pass
 
 Fix any errors introduced by the changes before proceeding.
 
 ### Phase 4: Coverage Check
 
-Compute Go-aware patch coverage across all packages by intersecting `task test:cover` (`cover/cover.out`) with changed executable Go source tokens (`go/parser` + `go/scanner`, excluding comments, blank lines, braces, and `const`/`type` declarations) against the PR merge base (including uncommitted working-tree changes and untracked `.go` files):
+Compute Go-aware patch coverage across all packages by intersecting `scafctl run action test-cover` (`cover/cover.out`) with changed executable Go source tokens (`go/parser` + `go/scanner`, excluding comments, blank lines, braces, and `const`/`type` declarations) against the PR merge base (including uncommitted working-tree changes and untracked `.go` files):
 ~~~bash
-if ! task test:cover; then
-  echo "PATCH_COVERAGE=unknown (task test:cover failed)"
+if ! scafctl run action test-cover; then
+  echo "PATCH_COVERAGE=unknown (scafctl run action test-cover failed)"
 else
   MODULE="$(go list -m 2>/dev/null || true)"
   BASE="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null || true)"

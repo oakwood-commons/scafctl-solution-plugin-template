@@ -73,7 +73,7 @@ spec:
 
 ### `bundle.include`
 
-When building a solution for publishing (`scafctl build solution`), only files matching `bundle.include` globs are packaged. Without `bundle`, only the solution YAML itself is included.
+When building a solution for publishing (`scafctl package solution`), only files matching `bundle.include` globs are packaged. Without `bundle`, only the solution YAML itself is included.
 
 ~~~yaml
 bundle:

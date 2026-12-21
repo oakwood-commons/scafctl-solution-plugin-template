@@ -80,8 +80,8 @@ applies the changes and they must be verified first.
 
 After all fixes are applied:
 1. Run `go build ./...` and `go vet ./...`
-2. Run `task test`
-3. Run `task lint`
+2. Run `scafctl run action test`
+3. Run `scafctl run action lint`
 4. Confirm patch coverage still meets the **70% target** (see `codecov.yml` and the merge-base `cover/cover.out` intersection in `pr-review.prompt.md`; report coverage as `unknown` rather than passing the gate if it cannot be calculated, and hand any needed test additions off to `go-fixer`)
 5. Fix any errors introduced by the changes
 

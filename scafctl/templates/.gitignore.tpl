@@ -17,7 +17,7 @@ go.work.sum
 
 # Build artifacts
 /dist
-/.task
+/cover
 
 # Editor/IDE
 .vscode/*

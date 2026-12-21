@@ -75,10 +75,12 @@ func (p *Plugin) Login(ctx context.Context, handlerName string, _ sdkplugin.Logi
 	lgr := logr.FromContextOrDiscard(ctx)
 	lgr.V(1).Info("login flow started")
 
-	// Access the host secret store for persisting tokens across sessions:
+	// Access per-RPC profile and settings via auth.ProfileFromContext(ctx) and
+	// sdkplugin.RequestSettingsFromContext(ctx) for stateless isolation, and
+	// persist tokens in the host secret store under "scafctl.auth.<% .handler_name %>.":
 	//   hostClient := sdkplugin.HostClientFromContext(ctx)
 	//   if hostClient != nil {
-	//       _ = hostClient.SetSecret(ctx, "my-handler.access_token", tokenValue)
+	//       _ = hostClient.SetSecret(ctx, "scafctl.auth.<% .handler_name %>.access_token", tokenValue)
 	//   }
 
 	// TODO: implement your authentication flow here
@@ -103,8 +105,8 @@ func (p *Plugin) Logout(_ context.Context, handlerName string, _ sdkplugin.Logou
 	// TODO: clear persisted credentials via the host secret store:
 	//   hostClient := sdkplugin.HostClientFromContext(ctx)
 	//   if hostClient != nil {
-	//       _ = hostClient.DeleteSecret(ctx, "my-handler.access_token")
-	//       _ = hostClient.DeleteSecret(ctx, "my-handler.refresh_token")
+	//       _ = hostClient.DeleteSecret(ctx, "scafctl.auth.<% .handler_name %>.access_token")
+	//       _ = hostClient.DeleteSecret(ctx, "scafctl.auth.<% .handler_name %>.refresh_token")
 	//   }
 
 	return nil

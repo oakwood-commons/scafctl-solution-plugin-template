@@ -1,0 +1,208 @@
+apiVersion: scafctl.io/v1
+kind: Solution
+
+metadata:
+  name: scafctl-solution-plugin-template-actions
+  version: 1.0.0
+  displayName: scafctl-solution-plugin-template Actions
+  description: Lint, test, validate, and local packaging actions for scafctl-solution-plugin-template.
+  category: developer-tools
+  tags:
+    - ci
+    - lint
+    - test
+    - validate
+    - plugin-template
+
+bundle:
+  plugins:
+    - name: exec
+      kind: provider
+      version: ">=0.7.1"
+
+spec:
+  workflow:
+    env:
+      SCAFCTL_MIN_VERSION: "0.50.0"
+    actions:
+      check-scafctl:
+        description: Verify scafctl meets the minimum required version
+        explicit: true
+        internal: true
+        provider: exec
+        inputs:
+          command: |
+            set -eu
+            if ! command -v scafctl >/dev/null 2>&1; then
+              echo "ERROR: scafctl is not installed." >&2
+              exit 1
+            fi
+            MIN="${SCAFCTL_MIN_VERSION#v}"
+            MIN="${MIN%% *}"
+            VER="$(scafctl version 2>/dev/null | awk -F': *' '/[Vv]ersion:/{print $2; exit}' || true)"
+            if [ -z "$VER" ]; then
+              VER="$(scafctl version --short 2>/dev/null || true)"
+            fi
+            VER="${VER#v}"
+            VER="${VER%% *}"
+            case "$VER" in
+              "")
+                echo "ERROR: could not determine scafctl version (minimum required: ${MIN})." >&2
+                exit 1
+                ;;
+              *dev*|*snapshot*|*SNAPSHOT*|0.0.0|0.0.0-*)
+                echo "Development scafctl build detected (${VER}); skipping minimum-version enforcement."
+                ;;
+              *)
+                VER_CLEAN="${VER%%+*}"
+                MIN_CLEAN="${MIN%%+*}"
+                SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+                if ! printf '%s\n' "$VER_CLEAN" | LC_ALL=C grep -qE "$SEMVER_RE" || ! printf '%s\n' "$MIN_CLEAN" | LC_ALL=C grep -qE "$SEMVER_RE"; then
+                  echo "ERROR: unrecognized scafctl version '${VER}' (minimum: '${MIN}')." >&2
+                  exit 1
+                fi
+                VER_CORE="${VER_CLEAN%%-*}"
+                VER_PRE=""
+                [ "$VER_CLEAN" != "$VER_CORE" ] && VER_PRE="${VER_CLEAN#*-}"
+                MIN_CORE="${MIN_CLEAN%%-*}"
+                MIN_PRE=""
+                [ "$MIN_CLEAN" != "$MIN_CORE" ] && MIN_PRE="${MIN_CLEAN#*-}"
+                if ! LC_ALL=C awk -v vc="$VER_CORE" -v vp="$VER_PRE" -v mc="$MIN_CORE" -v mp="$MIN_PRE" '
+                  function cmp_pre(a, b,    na, nb, pa, pb, n, i, ia, ib) {
+                    if (a == "" && b == "") return 0
+                    if (a == "") return 1
+                    if (b == "") return -1
+                    na = split(a, pa, ".")
+                    nb = split(b, pb, ".")
+                    n = (na < nb) ? na : nb
+                    for (i = 1; i <= n; i++) {
+                      if (pa[i] == pb[i]) continue
+                      ia = (pa[i] ~ /^[0-9]+$/)
+                      ib = (pb[i] ~ /^[0-9]+$/)
+                      if (ia && ib) return ((pa[i] + 0) < (pb[i] + 0)) ? -1 : 1
+                      if (ia != ib) return ia ? -1 : 1
+                      return (pa[i] < pb[i]) ? -1 : 1
+                    }
+                    return (na == nb) ? 0 : ((na < nb) ? -1 : 1)
+                  }
+                  BEGIN {
+                    split(vc, v, ".")
+                    split(mc, m, ".")
+                    for (i = 1; i <= 3; i++) {
+                      if ((v[i] + 0) < (m[i] + 0)) exit 1
+                      if ((v[i] + 0) > (m[i] + 0)) exit 0
+                    }
+                    exit (cmp_pre(vp, mp) < 0) ? 1 : 0
+                  }
+                '; then
+                  echo "ERROR: scafctl ${VER} is older than required minimum ${MIN}." >&2
+                  exit 1
+                fi
+                ;;
+            esac
+
+      lint-actions:
+        description: Validate actions.yaml
+        explicit: true
+        internal: true
+        dependsOn:
+          - check-scafctl
+        provider: exec
+        inputs:
+          command: scafctl
+          args:
+            - validate
+            - -f
+            - actions.yaml
+            - --no-color
+          echo: true
+
+      lint-solution:
+        description: Validate scafctl/solution.yaml
+        explicit: true
+        internal: true
+        dependsOn:
+          - check-scafctl
+        provider: exec
+        inputs:
+          command: scafctl
+          args:
+            - validate
+            - -f
+            - scafctl/solution.yaml
+            - --no-color
+          echo: true
+
+      lint:
+        description: Validate actions.yaml and scafctl/solution.yaml
+        explicit: true
+        dependsOn:
+          - lint-actions
+          - lint-solution
+        provider: message
+        inputs:
+          type: success
+          message: "Validated actions.yaml and scafctl/solution.yaml."
+
+      test:
+        description: Run inline solution functional tests
+        explicit: true
+        dependsOn:
+          - check-scafctl
+        provider: exec
+        inputs:
+          command: scafctl
+          args:
+            - test
+            - functional
+            - -f
+            - scafctl/solution.yaml
+            - --no-color
+            - --concurrency
+            - "4"
+          echo: true
+
+      validate:
+        description: Scaffold provider and auth-handler plugins and run generated CI checks
+        explicit: true
+        dependsOn:
+          - check-scafctl
+        provider: exec
+        inputs:
+          command: bash
+          args:
+            - scripts/validate-output.sh
+          echo: true
+
+      package-local:
+        description: Package plugin-template into the local catalog for out-of-tree testing
+        explicit: true
+        dependsOn:
+          - check-scafctl
+        provider: exec
+        inputs:
+          command: scafctl
+          args:
+            - package
+            - solution
+            - -f
+            - scafctl/solution.yaml
+            - --name
+            - plugin-template
+            - --version
+            - 0.0.0-local
+            - --no-cache
+            - --force
+          echo: true
+
+      ci:
+        description: Full local CI pipeline (lint, test, and validate)
+        explicit: true
+        dependsOn:
+          - lint
+          - test
+          - validate
+        provider: message
+        inputs:
+          type: success
+          message: "CI checks passed (lint, test, validate)."

@@ -1,4 +1,6 @@
-.task/
+.tmp-validate/
+.scafctl-tmp/
+solution.lock
 .DS_Store
 Thumbs.db
 *.tmp

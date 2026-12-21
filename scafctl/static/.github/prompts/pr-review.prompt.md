@@ -12,10 +12,10 @@ Follow these phases **in order** -- do not skip ahead:
 3. **Coverage check**: Assess patch coverage against the **70% target** (see `codecov.yml`):
    - Resolve the repo slug: `gh repo view --json owner,name --jq '.owner.login + "/" + .name'`
    - Look for a Codecov report on the PR: `gh pr view <PR_NUMBER> --json comments --jq '.comments[] | select(.body | contains("Codecov")) | .body'`
-   - If Codecov has not reported yet (common on a fresh repo), fall back to Go-aware local patch coverage across all packages by running `task test:cover` and intersecting `cover/cover.out` with changed executable Go source tokens (`go/parser` + `go/scanner`, excluding comments, blank lines, braces, and `const`/`type` declarations) against the PR merge base (including uncommitted fixes and untracked `.go` files):
+   - If Codecov has not reported yet (common on a fresh repo), fall back to Go-aware local patch coverage across all packages by running `scafctl run action test-cover` and intersecting `cover/cover.out` with changed executable Go source tokens (`go/parser` + `go/scanner`, excluding comments, blank lines, braces, and `const`/`type` declarations) against the PR merge base (including uncommitted fixes and untracked `.go` files):
      ~~~bash
-     if ! task test:cover; then
-       echo "PATCH_COVERAGE=unknown (task test:cover failed)"
+     if ! scafctl run action test-cover; then
+       echo "PATCH_COVERAGE=unknown (scafctl run action test-cover failed)"
      else
        MODULE="$(go list -m 2>/dev/null || true)"
        BASE="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null || true)"

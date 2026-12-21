@@ -11,7 +11,7 @@
 
 ## Checklist
 
-- [ ] I have run `task ci` locally and all steps pass
+- [ ] I have run `scafctl run action ci` locally and all steps pass
 - [ ] My commits follow [Conventional Commits](https://www.conventionalcommits.org/)
 - [ ] My commits are signed (`-S`) and include DCO sign-off (`-s`)
 - [ ] I have updated the solution `testing:` section if behavior changed
