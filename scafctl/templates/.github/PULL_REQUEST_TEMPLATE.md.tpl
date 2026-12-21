@@ -19,5 +19,5 @@ Closes #
 - [ ] My commits follow conventional commit format
 - [ ] I have added/updated tests for my changes
 - [ ] `go test ./...` passes
-- [ ] `task lint` passes
+- [ ] `scafctl run action ci` passes
 - [ ] I have signed off my commits (`git commit -s -S`)

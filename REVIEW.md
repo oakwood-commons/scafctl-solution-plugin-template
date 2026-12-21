@@ -10,6 +10,7 @@ not to restate style preferences.
 Read the repository's own guidance directly rather than inventing parallel rules:
 
 - `.github/copilot-instructions.md` -- repository architecture, build/test/lint commands, and coding conventions.
+- `AGENTS.md` -- action commands, repository layout, and key invariants.
 - `.github/instructions/` -- path- and role-specific implementation constraints.
 
 Where this file's guidance and a source above conflict on a repo-specific
@@ -50,10 +51,10 @@ Repo-specific (`scafctl-solution-plugin-template`):
   delimiters so generated Go/YAML `{{` / `}}` syntax passes through intact;
   verify `PLUGIN_NAME` / `PKG_NAME` path and content substitutions across both
   provider and auth-handler scaffold modes.
-- **Generated project quality**: changes to scaffolded Go, Taskfile, CI, or AI
+- **Generated project quality**: changes to scaffolded Go, `actions.yaml`, CI, or AI
   instruction templates affect every new plugin repository -- verify generated
   projects stay aligned with current `scafctl-plugin-sdk` contracts, signed
-  commit rules, and `scafctl lint` + `scafctl test functional` assertions.
+  commit rules, and `scafctl validate` + `scafctl test functional` assertions.
 - **Publish hygiene**: this repo is public -- flag any **non-public** employer-
   or organization-specific reference (internal tool names, private
   hostnames/domains, internal codenames, employee/user IDs, or real

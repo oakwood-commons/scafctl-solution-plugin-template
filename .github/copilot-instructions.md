@@ -9,11 +9,12 @@ For pull request code review, follow the review contract in [`REVIEW.md`](../REV
 
 This is a scafctl solutions repository. It contains a solution that scaffolds
 complete provider and auth-handler plugin projects for the scafctl ecosystem.
+See [`AGENTS.md`](../AGENTS.md) for action commands, layout, and invariants.
 
 ## Key Facts
 
 - **No Go code**: This repo contains only YAML and Go template files
-- **Testing**: Use `scafctl lint` and `scafctl test functional` -- NOT Go test commands
+- **Testing**: Use `scafctl validate` and `scafctl test functional` -- NOT Go test commands
 - **Templates**: Use `<%` / `%>` delimiters to avoid conflicts with generated `{{`/`}}` content
 - **Placeholders**: `PLUGIN_NAME` and `PKG_NAME` in file paths are replaced at render time
 
@@ -41,7 +42,7 @@ Follow this workflow when working on solutions:
 **After every solution YAML change**, verify by running these two commands:
 
 ~~~bash
-scafctl lint                # must exit 0 with no errors
+scafctl validate            # must exit 0 with no errors
 scafctl run resolver        # must exit 0 -- resolvers must always work
 ~~~
 
@@ -64,11 +65,11 @@ commands whenever an equivalent exists.
 ## Build & Test Commands
 
 ~~~bash
-task lint       # Lint solution YAML
-task test       # Run functional tests (CEL assertions)
-task validate   # Render output and verify generated Go code compiles
-task ci         # Full pipeline: lint + test + validate
-task publish VERSION=1.0.0   # Push to OCI registry
+scafctl run action lint           # Validate actions.yaml and scafctl/solution.yaml
+scafctl run action test           # Run functional tests (CEL assertions)
+scafctl run action validate       # Render output and verify generated Go code + actions pass
+scafctl run action ci             # Full pipeline: lint + test + validate
+scafctl run action package-local  # Package plugin-template into local catalog
 ~~~
 
 ## CLI Quick Reference
@@ -76,8 +77,8 @@ task publish VERSION=1.0.0   # Push to OCI registry
 scafctl auto-discovers `./scafctl/solution.yaml` when run from the repo root. Use `-f` only for non-standard paths.
 
 ~~~bash
-# Lint
-scafctl lint
+# Validate
+scafctl validate
 
 # Run all actions
 scafctl run solution -r key=value
@@ -173,7 +174,7 @@ When editing provider scaffolding, reason about the generated provider contract,
 
 - Keep `GetProviderDescriptor`, `ExecuteProvider`, and `DescribeWhatIf` behavior aligned.
 - Generated descriptors must include `OutputSchemas` for every declared capability. Missing output schemas cause silent registration failure in the host (surfaced as `provider not found`).
-- Target SDK v0.19.0. Supported capabilities: `from`, `transform`, `validation`, `authentication`, `action`, `state`, `kubeconfig`. `ValidateDescriptor` requires per-capability output fields: `action`/`state`/`kubeconfig` -> `success` (boolean); `validation` -> `valid` (boolean) + `errors` (array); `authentication` -> `authenticated` (boolean) + `token` (string); `from`/`transform` -> none.
+- Target SDK v0.20.0. Supported capabilities: `from`, `transform`, `validation`, `authentication`, `action`, `state`, `kubeconfig`. `ValidateDescriptor` requires per-capability output fields: `action`/`state`/`kubeconfig` -> `success` (boolean); `validation` -> `valid` (boolean) + `errors` (array); `authentication` -> `authenticated` (boolean) + `token` (string); `from`/`transform` -> none.
 - Treat schema fields, output schemas, README examples, generated tests, and AI guidance as one contract surface.
 - Keep provider identity guidance consistent across the generated repo: the provider name comes from the published plugin or catalog name plus the RPC contract, not the raw binary filename.
 - Do not assume renaming a binary alone will make `provider:<name>` resolve.

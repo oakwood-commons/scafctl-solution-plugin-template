@@ -380,14 +380,14 @@ spec:
           - provider: directory
             inputs:
               operation: list
-              path: scafctl/templates
+              path: templates
               recursive: true
               filterGlob: "*.tpl"
               includeContent: true
           - provider: directory
             inputs:
               operation: list
-              path: templates
+              path: scafctl/templates
               recursive: true
               filterGlob: "*.tpl"
               includeContent: true
@@ -400,14 +400,14 @@ spec:
           - provider: directory
             inputs:
               operation: list
-              path: scafctl/static
+              path: static
               recursive: true
               includeContent: true
               filesOnly: true
           - provider: directory
             inputs:
               operation: list
-              path: static
+              path: scafctl/static
               recursive: true
               includeContent: true
               filesOnly: true
@@ -419,6 +419,7 @@ spec:
       dependsOn:
         - name
         - module
+        - repo_path
         - description
         - provider_name
         - handler_name
@@ -441,6 +442,8 @@ spec:
                   rslvr: name
                 module:
                   rslvr: module
+                repo_path:
+                  rslvr: repo_path
                 description:
                   rslvr: description
                 provider_name:
@@ -539,7 +542,7 @@ spec:
 
             Notes:
               - Local runs write to output_path, which defaults to name.
-              - ai-only mode updates only .github AI support files.
+              - ai-only mode updates only .github AI support files and REVIEW.md.
               - create_repo=true pushes the scaffold through the GitHub provider instead of writing locally.
 
       # Write all scaffolded files (skip when pushing to GitHub)
@@ -627,6 +630,22 @@ spec:
             expr: '"repos/" + _.repo_path'
           request_body:
             expr: '{"security_and_analysis": {"advanced_security": {"status": "enabled"}, "secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}}'
+
+      # Enable CodeQL Default Setup when supported
+      enable-codeql-default-setup:
+        description: "Enable CodeQL Default Setup code scanning"
+        provider: github
+        when:
+          expr: '_.create_repo == "true"'
+        dependsOn: [enable-advanced-security]
+        continueOnError: true
+        inputs:
+          operation: api_call
+          method: PATCH
+          endpoint:
+            expr: '"repos/" + _.repo_path + "/code-scanning/default-setup"'
+          request_body:
+            expr: '{"state": "configured", "query_suite": "default"}'
 
       create-label-bug:
         description: "Create the bug label"
@@ -730,12 +749,12 @@ spec:
           color: "cfd3d7"
           label_description: Scaffolding or template-related work
 
-      # Configure branch protection via repository rulesets
+      # Configure branch protection via repository rulesets (skip oakwood-commons; managed by org-config)
       configure-branch-ruleset:
         description: "Set up branch protection rules for main via rulesets"
         provider: github
         when:
-          expr: '_.create_repo == "true"'
+          expr: '_.create_repo == "true" && _.registry_owner != "oakwood-commons"'
         dependsOn: [initial-commit]
         continueOnError: true
         inputs:
@@ -750,19 +769,19 @@ spec:
           include_refs:
             expr: '["refs/heads/main"]'
           required_status_checks_contexts:
-            expr: '["test", "lint"]'
+            expr: '["CI / DCO", "CI / Lint", "CI / Test", "CI / Validate"]'
           required_approving_review_count: 1
           required_linear_history: true
           requires_commit_signatures: true
           allow_force_pushes: false
           allow_deletions: false
 
-      # Configure tag protection via repository rulesets
+      # Configure tag protection via repository rulesets (skip oakwood-commons; managed by org-config)
       configure-tag-ruleset:
         description: "Protect version tags from deletion and force pushes"
         provider: github
         when:
-          expr: '_.create_repo == "true"'
+          expr: '_.create_repo == "true" && _.registry_owner != "oakwood-commons"'
         dependsOn: [initial-commit]
         continueOnError: true
         inputs:
@@ -869,7 +888,7 @@ spec:
               AI support files updated in {{ .output_path }}/
 
               Next steps:
-                Review the changes under .github/
+                Review the changes under .github/ and REVIEW.md
                 Commit the updated AI support files
               {{- else }}
               Plugin project created in {{ .output_path }}/
@@ -881,12 +900,17 @@ spec:
               {{- if and (ne .create_repo "true") (ne .output_mode "ai-only") }}
               {{- if eq .plugin_type "auth-handler" }}
                 Implement your auth handler logic in internal/{{ .pkg_name }}/auth_handler.go
+                Run: scafctl run action test
+                Run: scafctl run action build
+                Run: scafctl run action ci
+                Validate example: scafctl validate -f examples/solution.yaml
               {{- else }}
                 Implement your provider logic in internal/{{ .pkg_name }}/provider.go
-              {{- end }}
-                Run: task test
-                Run: task build
+                Run: scafctl run action test
+                Run: scafctl run action build
+                Run: scafctl run action ci
                 Test with scafctl: scafctl run provider {{ .provider_name }} value=hello
+              {{- end }}
               {{- end }}
 
       # Warn about missing go.sum (only when creating a repo)
@@ -987,8 +1011,10 @@ spec:
         extends: [_base]
         command: [run, resolver, static_files]
         assertions:
-          - expression: __output.static_files.totalCount >= 14
-            message: "Should load all static AI support files"
+          - expression: __output.static_files.totalCount >= 15
+            message: "Should load all static AI support files including REVIEW.md"
+          - expression: '__output.static_files.entries.exists(e, e.path == "REVIEW.md")'
+            message: "Static files should include REVIEW.md"
           - expression: '__output.static_files.entries.exists(e, e.path == ".github/copilot-instructions.md")'
             message: "Static files should include copilot instructions"
           - expression: '__output.static_files.entries.exists(e, e.path == ".github/agents/go-reviewer.agent.md")'
@@ -1031,10 +1057,26 @@ spec:
             message: "No paths should have PLUGIN_NAME placeholder remaining"
           - expression: '!__output.output_files.exists(e, e.path.endsWith(".tpl"))'
             message: "No paths should have .tpl extension remaining"
+          - expression: '!__output.output_files.exists(e, e.path == "Taskfile.yaml")'
+            message: "Legacy Taskfile.yaml must not be generated"
+          - expression: '!__output.output_files.exists(e, e.path == ".github/workflows/dco.yaml")'
+            message: "Legacy dco.yaml must not be generated (covered by go-ci.yml)"
+          - expression: '!__output.output_files.exists(e, e.path == ".github/workflows/codeql.yaml")'
+            message: "Legacy codeql.yaml must not be generated (covered by CodeQL Default Setup)"
+          - expression: '!__output.output_files.exists(e, e.content.contains("CATALOG_PUSH_TOKEN"))'
+            message: "No generated file may reference CATALOG_PUSH_TOKEN"
+          - expression: '__output.output_files.exists(e, e.path == "actions.yaml" && e.content.contains("scafctl-plugin-test") && e.content.contains("name: metadata") && e.content.contains("_.runtimeInfo.os == \"windows\"") && e.content.contains("format-check:") && e.content.contains("test-cover:") && e.content.contains("golangci-lint") && e.content.contains("ci:"))'
+            message: "Generated actions.yaml should define Windows-aware build and CI actions"
+          - expression: '__output.output_files.exists(e, e.path == "AGENTS.md" && e.content.contains("scafctl run action ci") && e.content.contains("scafctl-plugin-test"))'
+            message: "Generated AGENTS.md should document scafctl action commands"
+          - expression: '__output.output_files.exists(e, e.path == "REVIEW.md" && e.content.contains("independent final reviewer"))'
+            message: "Generated REVIEW.md should define the review contract"
+          - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("kind: provider") && e.content.contains("name: test"))'
+            message: "Generated examples/solution.yaml should declare the provider plugin"
           - expression: '__output.output_files.exists(e, e.path == ".github/prompts/go-review.prompt.md")'
             message: "Static AI files should be included in final output"
-          - expression: '__output.output_files.exists(e, e.path == ".github/copilot-instructions.md")'
-            message: "Final output should include static copilot instructions"
+          - expression: '__output.output_files.exists(e, e.path == ".github/copilot-instructions.md" && e.content.contains("REVIEW.md") && e.content.contains("AGENTS.md") && !e.content.contains("task ") && !e.content.contains("CATALOG_PUSH_TOKEN"))'
+            message: "Static copilot instructions should reference REVIEW.md/AGENTS.md without task or CATALOG_PUSH_TOKEN"
           - expression: '__output.output_files.exists(e, e.path == ".github/instructions/go-conventions.instructions.md")'
             message: "Final output should include static Go conventions instructions"
           - expression: '__output.output_files.exists(e, e.path == ".github/instructions/scafctl-provider.instructions.md")'
@@ -1055,12 +1097,14 @@ spec:
             message: "Default CODEOWNERS should render @<registry_owner>/maintainers team handle"
           - expression: '__output.output_files.exists(e, e.path == ".github/dependabot.yml" && e.content.contains("applies-to: security-updates"))'
             message: "Generated dependabot.yml should separate version-updates and security-updates"
-          - expression: '__output.output_files.exists(e, e.path == ".github/workflows/codeql.yaml" && e.content.contains("github.event.repository.visibility"))'
-            message: "Generated codeql.yaml should guard analyze job by repository visibility"
-          - expression: '__output.output_files.exists(e, e.path == "go.mod" && e.content.contains("go 1.27.4") && e.content.contains("github.com/oakwood-commons/scafctl-plugin-sdk v0.19.0"))'
-            message: "Generated go.mod should pin Go 1.27.4 and scafctl-plugin-sdk v0.19.0"
-          - expression: '__output.output_files.exists(e, e.path == ".github/workflows/release.yaml" && e.content.contains("scafctl auth login github") && e.content.contains("scafctl catalog push \"provider\""))'
-            message: "Generated release.yaml should use scafctl auth login and catalog push provider subcommand"
+          - expression: '__output.output_files.exists(e, e.path == ".github/workflows/ci.yaml" && e.content.contains("oakwood-commons/.github/.github/workflows/go-ci.yml@v1") && e.content.contains("plugin_name: test") && e.content.contains("plugin_kind: provider") && e.content.contains("binary_name: scafctl-plugin-test"))'
+            message: "Generated ci.yaml should call reusable go-ci.yml@v1"
+          - expression: '__output.output_files.exists(e, e.path == ".github/workflows/release.yaml" && e.content.contains("oakwood-commons/.github/.github/workflows/plugin-release.yml@v1") && e.content.contains("plugin_name: test") && e.content.contains("plugin_kind: provider"))'
+            message: "Generated release.yaml should call reusable plugin-release.yml@v1 with GITHUB_TOKEN"
+          - expression: '__output.output_files.exists(e, e.path == ".goreleaser.yaml" && e.content.contains("version: 2") && e.content.contains("formats:") && e.content.contains("windows") && e.content.contains("arm64") && e.content.contains("Breaking Changes"))'
+            message: "Generated .goreleaser.yaml should use v2 formats, 6 platforms, and grouped changelog"
+          - expression: '__output.output_files.exists(e, e.path == "go.mod" && e.content.contains("go 1.27.5") && e.content.contains("github.com/oakwood-commons/scafctl-plugin-sdk v0.20.0"))'
+            message: "Generated go.mod should pin Go 1.27.5 and scafctl-plugin-sdk v0.20.0"
           - expression: '__output.output_files.exists(e, e.path == ".github/agents/go-fixer.agent.md")'
             message: "Final output should include the Go fixer agent"
 
@@ -1106,16 +1150,31 @@ spec:
         assertions:
           - expression: __exitCode == 0
             message: "ai-only resolver run should succeed"
-          - expression: size(__output.output_files) >= 14
-            message: "ai-only mode should emit all static AI support files"
-          - expression: __output.output_files.all(e, e.path.startsWith(".github/"))
-            message: "ai-only mode should only emit .github AI support files"
+          - expression: size(__output.output_files) >= 15
+            message: "ai-only mode should emit all static AI support files including REVIEW.md"
+          - expression: __output.output_files.all(e, e.path.startsWith(".github/") || e.path == "REVIEW.md")
+            message: "ai-only mode should only emit .github AI support files and REVIEW.md"
+          - expression: '__output.output_files.exists(e, e.path == "REVIEW.md")'
+            message: "ai-only mode should include REVIEW.md"
           - expression: '__output.output_files.exists(e, e.path == ".github/copilot-instructions.md")'
             message: "ai-only mode should include copilot instructions"
           - expression: '__output.output_files.exists(e, e.path == ".github/agents/go-fixer.agent.md")'
             message: "ai-only mode should include go-fixer agent"
           - expression: '!__output.output_files.exists(e, e.path.endsWith("provider.go"))'
             message: "ai-only mode should not emit generated Go source files"
+
+      renders-state-kubeconfig-provider:
+        description: Verify state and kubeconfig provider templates generate compliant OutputSchemas and example solution
+        command: [run, resolver, output_files]
+        args: ["-o", "json", "--on-validation-error", "error", "-r", "name=scafctl-plugin-k8s", "-r", "module=github.com/test/scafctl-plugin-k8s", "-r", "description=State and kubeconfig provider", "-r", "capabilities=state,kubeconfig", "-r", "create_repo=false", "-r", "repo_visibility=public", "-r", "plugin_type=provider"]
+        tags: [plugin-template]
+        assertions:
+          - expression: __exitCode == 0
+            message: "state,kubeconfig provider resolver run should succeed"
+          - expression: '__output.output_files.exists(e, e.path == "internal/k8s/provider.go" && e.content.contains("sdkprovider.CapabilityState") && e.content.contains("sdkprovider.CapabilityKubeconfig") && e.content.contains("\"success\": {Type: \"boolean\"}") && e.content.contains("data[\"success\"] = true"))'
+            message: "state,kubeconfig provider should emit CapabilityState, CapabilityKubeconfig, and success OutputSchemas"
+          - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("name: k8s") && e.content.contains("kind: provider"))'
+            message: "state,kubeconfig provider should emit a valid examples/solution.yaml"
 
       renders-auth-handler-templates:
         description: Verify auth-handler templates exclude provider files
@@ -1124,6 +1183,14 @@ spec:
         assertions:
           - expression: size(__output.output_files) > 20
             message: "Should render at least 20 template entries"
+          - expression: '!__output.output_files.exists(e, e.path == "Taskfile.yaml")'
+            message: "Auth-handler should not include Taskfile.yaml"
+          - expression: '!__output.output_files.exists(e, e.path == ".github/workflows/dco.yaml")'
+            message: "Auth-handler should not include dco.yaml"
+          - expression: '!__output.output_files.exists(e, e.path == ".github/workflows/codeql.yaml")'
+            message: "Auth-handler should not include codeql.yaml"
+          - expression: '!__output.output_files.exists(e, e.content.contains("CATALOG_PUSH_TOKEN"))'
+            message: "Auth-handler output must not reference CATALOG_PUSH_TOKEN"
           - expression: '!__output.output_files.exists(e, e.path.endsWith("provider.go"))'
             message: "Auth-handler should not include provider.go"
           - expression: '!__output.output_files.exists(e, e.path.endsWith("provider_test.go"))'
@@ -1132,10 +1199,18 @@ spec:
             message: "Auth-handler should include auth_handler.go"
           - expression: '__output.output_files.exists(e, e.path.endsWith("auth_handler_test.go"))'
             message: "Auth-handler should include auth_handler_test.go"
-          - expression: '__output.output_files.exists(e, e.path == "Taskfile.yaml" && e.content.contains("--name test") && !e.content.contains("--name auth-test") && e.content.contains("{{.CLI}}") && e.content.contains("{{.EXE}}"))'
-            message: "Auth-handler Taskfile should use handler_name, CLI, and EXE variables"
-          - expression: '__output.output_files.exists(e, e.path == ".github/workflows/release.yaml" && e.content.contains("scafctl catalog push \"auth-handler\""))'
-            message: "Auth-handler release.yaml should push via auth-handler subcommand"
+          - expression: '__output.output_files.exists(e, e.path == "actions.yaml" && e.content.contains("scafctl-plugin-auth-test") && e.content.contains("_.runtimeInfo.os == \"windows\""))'
+            message: "Auth-handler actions.yaml should use binary name and Windows-aware build path"
+          - expression: '__output.output_files.exists(e, e.path == "AGENTS.md" && e.content.contains("--name test") && !e.content.contains("--name auth-test"))'
+            message: "Auth-handler AGENTS.md should use handler_name for plugin build name"
+          - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("kind: auth-handler") && e.content.contains("name: test") && e.content.contains("authProvider: test"))'
+            message: "Auth-handler examples/solution.yaml should wire authProvider to handler_name"
+          - expression: '__output.output_files.exists(e, e.path == ".github/workflows/ci.yaml" && e.content.contains("oakwood-commons/.github/.github/workflows/go-ci.yml@v1") && e.content.contains("plugin_name: test") && e.content.contains("plugin_kind: auth-handler") && e.content.contains("binary_name: scafctl-plugin-auth-test"))'
+            message: "Auth-handler ci.yaml should call reusable go-ci.yml@v1 with handler_name and binary_name"
+          - expression: '__output.output_files.exists(e, e.path == ".github/workflows/release.yaml" && e.content.contains("oakwood-commons/.github/.github/workflows/plugin-release.yml@v1") && e.content.contains("plugin_name: test") && e.content.contains("plugin_kind: auth-handler"))'
+            message: "Auth-handler release.yaml should call reusable plugin-release.yml@v1 with handler_name"
+          - expression: '__output.output_files.exists(e, e.path == "go.mod" && e.content.contains("go 1.27.5") && e.content.contains("github.com/oakwood-commons/scafctl-plugin-sdk v0.20.0") && e.content.contains("github.com/oakwood-commons/oauth-helpers v0.4.0"))'
+            message: "Auth-handler go.mod should pin Go 1.27.5, SDK v0.20.0, and oauth-helpers v0.4.0"
           - expression: '__output.output_files.exists(e, e.path == ".github/prompts/go-review.prompt.md")'
             message: "Auth-handler output should also include static AI files"
           - expression: '__output.output_files.exists(e, e.path == ".github/instructions/scafctl-provider.instructions.md")'
@@ -1144,8 +1219,8 @@ spec:
             message: "Auth-handler output should also include auth-handler instructions"
           - expression: '__output.output_files.exists(e, e.path == ".github/prompts/auth-handler-implementation.prompt.md")'
             message: "Auth-handler output should also include the auth-handler implementation prompt"
-          - expression: '__output.output_files.exists(e, e.path.endsWith("auth_handler.go") && !e.content.contains("auth-test"))'
-            message: "Auth handler code should use handler_name, not provider_name"
+          - expression: '__output.output_files.exists(e, e.path.endsWith("auth_handler.go") && e.content.contains("scafctl.auth.test.") && !e.content.contains("auth-test"))'
+            message: "Auth handler code should use handler_name and scafctl.auth.<handler>. secret prefix"
 
       provider-excludes-auth-handler:
         description: Verify provider templates exclude auth-handler files

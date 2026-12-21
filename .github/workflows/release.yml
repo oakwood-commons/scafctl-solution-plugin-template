@@ -1,66 +1,348 @@
 name: Release
+
 on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
-  packages: write
-  id-token: write
+permissions: {}
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version: "1.27.4"
-
-      - name: Install Task
-        uses: arduino/setup-task@v3
-
-      - name: Install scafctl
+      - name: Validate release tag
+        shell: bash
         run: |
-          LATEST=$(curl -s https://api.github.com/repos/oakwood-commons/scafctl/releases/latest | jq -r .tag_name)
-          curl -sSL "https://github.com/oakwood-commons/scafctl/releases/download/${LATEST}/scafctl_${LATEST#v}_Linux_x86_64.tar.gz" | tar xz -C /tmp
-          sudo mv /tmp/scafctl /usr/local/bin/
+          set -euo pipefail
+          if [[ ! "${GITHUB_REF}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag ref '${GITHUB_REF}': expected refs/tags/vX.Y.Z."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Install scafctl and golangci-lint
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${TMP_DIR}"' EXIT
+
+          gh release download \
+            --repo oakwood-commons/scafctl \
+            --pattern 'scafctl_*_Linux_x86_64.tar.gz' \
+            --pattern 'scafctl_*_SHA256SUMS' \
+            --dir "${TMP_DIR}"
+
+          gh release download v2.15.0 \
+            --repo golangci/golangci-lint \
+            --pattern 'golangci-lint-2.15.0-linux-amd64.tar.gz' \
+            --pattern 'golangci-lint-2.15.0-checksums.txt' \
+            --dir "${TMP_DIR}"
+
+          (
+            cd "${TMP_DIR}"
+            sha256sum --ignore-missing -c scafctl_*_SHA256SUMS
+            sha256sum --ignore-missing -c golangci-lint-2.15.0-checksums.txt
+          )
+
+          tar xzf "${TMP_DIR}"/scafctl_*_Linux_x86_64.tar.gz -C "${TMP_DIR}"
+          sudo install -m 0755 "${TMP_DIR}/scafctl" /usr/local/bin/scafctl
+
+          tar xzf "${TMP_DIR}/golangci-lint-2.15.0-linux-amd64.tar.gz" -C "${TMP_DIR}"
+          sudo install -m 0755 "${TMP_DIR}/golangci-lint-2.15.0-linux-amd64/golangci-lint" /usr/local/bin/golangci-lint
+
           scafctl version
+          golangci-lint --version
+          scafctl plugins install -f actions.yaml
+          scafctl plugins install -f scafctl/solution.yaml
+
+      - name: Validate actions.yaml
+        run: scafctl validate -f actions.yaml
 
       - name: Run CI pipeline
-        run: task ci
+        run: scafctl run action ci
 
   publish:
     runs-on: ubuntu-latest
     needs: [verify]
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install Task
-        uses: arduino/setup-task@v3
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install scafctl
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          LATEST=$(curl -s https://api.github.com/repos/oakwood-commons/scafctl/releases/latest | jq -r .tag_name)
-          curl -sSL "https://github.com/oakwood-commons/scafctl/releases/download/${LATEST}/scafctl_${LATEST#v}_Linux_x86_64.tar.gz" | tar xz -C /tmp
-          sudo mv /tmp/scafctl /usr/local/bin/
+          set -euo pipefail
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${TMP_DIR}"' EXIT
+
+          gh release download \
+            --repo oakwood-commons/scafctl \
+            --pattern 'scafctl_*_Linux_x86_64.tar.gz' \
+            --pattern 'scafctl_*_SHA256SUMS' \
+            --dir "${TMP_DIR}"
+
+          (
+            cd "${TMP_DIR}"
+            sha256sum --ignore-missing -c scafctl_*_SHA256SUMS
+          )
+
+          tar xzf "${TMP_DIR}"/scafctl_*_Linux_x86_64.tar.gz -C "${TMP_DIR}"
+          sudo install -m 0755 "${TMP_DIR}/scafctl" /usr/local/bin/scafctl
           scafctl version
+          scafctl plugins install -f scafctl/solution.yaml
 
-      - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: Install Cosign
+        # Pin cosign v2.6.x to match scafctl's cosign/v2 signature verifier.
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: "v2.6.3"
 
-      - name: Login to ghcr.io
+      - name: Install crane
+        uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Verify Docker config authentication
+        shell: bash
         run: |
-          echo "${{ secrets.CATALOG_PUSH_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          set -euo pipefail
+          if ! jq -e '.auths["ghcr.io"].auth | type == "string" and length > 0' "${HOME}/.docker/config.json" >/dev/null 2>&1; then
+            echo "::error::Expected ghcr.io credentials in ${HOME}/.docker/config.json after docker/login-action."
+            exit 1
+          fi
 
-      - name: Publish to registry
-        run: task publish VERSION=${GITHUB_REF_NAME#v}
+      - name: Package and push solution to OCI registry
+        id: push
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - name: Sign OCI artifact (keyless)
-        run: task sign VERSION=${GITHUB_REF_NAME#v}
+          VERSION="${GITHUB_REF#refs/tags/v}"
+          CATALOG_REGISTRY="oci://ghcr.io/oakwood-commons"
+          IMAGE_REPO="ghcr.io/oakwood-commons/solutions/plugin-template"
+
+          BUILD_JSON="$(scafctl package solution \
+            -f scafctl/solution.yaml \
+            --name plugin-template \
+            --version "${VERSION}" \
+            --no-cache \
+            --force \
+            -o json)"
+          printf '%s\n' "${BUILD_JSON}"
+
+          FILE_COUNT="$(jq -r '.bundle.fileCount // 0' <<< "${BUILD_JSON}")"
+          if [[ "${FILE_COUNT}" -lt 1 ]]; then
+            echo "::error::Solution bundle contains ${FILE_COUNT} files (templates/static missing)."
+            exit 1
+          fi
+
+          scafctl catalog push solution \
+            "plugin-template@${VERSION}" \
+            --catalog "${CATALOG_REGISTRY}" \
+            --force
+
+          DIGEST="$(crane digest "${IMAGE_REPO}:${VERSION}")"
+          if [[ ! "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Unexpected digest from crane for ${IMAGE_REPO}:${VERSION}: ${DIGEST}"
+            exit 1
+          fi
+
+          ARTIFACT_REF="${IMAGE_REPO}@${DIGEST}"
+          echo "Published ${ARTIFACT_REF}"
+          echo "artifact_ref=${ARTIFACT_REF}" >> "${GITHUB_OUTPUT}"
+
+      - name: Sign and verify OCI artifact (keyless)
+        shell: bash
+        env:
+          GITHUB_REPO: ${{ github.repository }}
+          ARTIFACT_REF: ${{ steps.push.outputs.artifact_ref }}
+        run: |
+          set -euo pipefail
+
+          TAG="${GITHUB_REF#refs/tags/}"
+          cosign sign --yes "${ARTIFACT_REF}"
+
+          cosign verify \
+            --certificate-identity-regexp "^https://github\.com/${GITHUB_REPO}/\.github/workflows/release\.yml@refs/tags/${TAG}$" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            --certificate-github-workflow-repository "${GITHUB_REPO}" \
+            --certificate-github-workflow-ref "refs/tags/${TAG}" \
+            "${ARTIFACT_REF}"
+
+      - name: Refresh catalog index
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          CATALOG_REGISTRY="oci://ghcr.io/oakwood-commons"
+          delays=(2 6 14)
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
+            if OUTPUT="$(scafctl catalog index push --catalog "${CATALOG_REGISTRY}" 2>&1)"; then
+              echo "${OUTPUT}"
+              if echo "${OUTPUT}" | grep -qiE '(fall(ing)? back|stale|enumerat|list.*(401|403|fail|error|warn))'; then
+                echo "::warning::scafctl catalog index push reported a possible package enumeration or fallback warning; verifying published catalog-index next."
+              fi
+              break
+            fi
+
+            echo "${OUTPUT}" >&2
+            if echo "${OUTPUT}" | grep -qiE '(403|forbidden|denied|unauthorized)'; then
+              echo "::error::Permission denied pushing catalog-index (HTTP 403). Grant this repository Write access under Manage Actions access: https://github.com/orgs/oakwood-commons/packages/container/package/catalog-index/settings"
+              exit 1
+            fi
+
+            if [[ "${attempt}" -gt "${#delays[@]}" ]]; then
+              echo "::error::Failed to push catalog index after ${attempt} attempts."
+              exit 1
+            fi
+
+            delay="${delays[$((attempt - 1))]}"
+            echo "::warning::catalog index push attempt ${attempt} failed; retrying in ${delay}s..."
+            sleep "${delay}"
+          done
+
+      - name: Verify published catalog index
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="${GITHUB_REF#refs/tags/v}"
+          CATALOG_REGISTRY="oci://ghcr.io/oakwood-commons"
+          delays=(2 5 10)
+          attempt=0
+          last_reason=""
+
+          while true; do
+            attempt=$((attempt + 1))
+            last_reason=""
+
+            if INDEX_JSON="$(scafctl catalog index show --catalog "${CATALOG_REGISTRY}" -o json)"; then
+              if jq -e 'type == "array"' >/dev/null 2>&1 <<< "${INDEX_JSON}"; then
+                LATEST_VERSION="$(jq -r '([.[] | select(type == "object" and .kind == "solution" and .name == "plugin-template") | .latestVersion | select(type == "string" and length > 0)][0] // "")' <<< "${INDEX_JSON}")"
+
+                if [[ -z "${LATEST_VERSION}" ]]; then
+                  last_reason="entry solution/plugin-template is missing or has an empty latestVersion"
+                else
+                  rc=0
+                  VERSION="${VERSION}" LATEST_VERSION="${LATEST_VERSION}" python3 - <<'PYEOF' || rc=$?
+          import os
+          import re
+          import sys
+
+          SEMVER_RE = re.compile(
+              r"^([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
+          )
+
+
+          def parse_semver(raw: str):
+              m = SEMVER_RE.match(raw)
+              if not m:
+                  return None
+              return (int(m.group(1)), int(m.group(2)), int(m.group(3))), m.group(4)
+
+
+          def cmp_semver(a, b) -> int:
+              if a[0] != b[0]:
+                  return -1 if a[0] < b[0] else 1
+              if a[1] is None and b[1] is None:
+                  return 0
+              if a[1] is None:
+                  return 1
+              if b[1] is None:
+                  return -1
+              pa, pb = a[1].split("."), b[1].split(".")
+              for ia, ib in zip(pa, pb):
+                  if ia == ib:
+                      continue
+                  na, nb = ia.isdigit(), ib.isdigit()
+                  if na and nb:
+                      vi, vj = int(ia), int(ib)
+                      if vi != vj:
+                          return -1 if vi < vj else 1
+                      continue
+                  if na != nb:
+                      return -1 if na else 1
+                  return -1 if ia < ib else 1
+              return -1 if len(pa) < len(pb) else (1 if len(pa) > len(pb) else 0)
+
+
+          latest_raw = os.environ["LATEST_VERSION"]
+          target_raw = os.environ["VERSION"]
+          latest = parse_semver(latest_raw)
+          target = parse_semver(target_raw)
+          if latest is None or target is None:
+              sys.stderr.write(
+                  f"Unable to parse semver: latestVersion={latest_raw!r}, version={target_raw!r}\n"
+              )
+              sys.exit(2)
+
+          sys.exit(0 if cmp_semver(latest, target) >= 0 else 1)
+          PYEOF
+                  if [[ "${rc}" -eq 0 ]]; then
+                    echo "Verified catalog-index entry solution/plugin-template: latestVersion=${LATEST_VERSION} (released ${VERSION})"
+                    exit 0
+                  elif [[ "${rc}" -eq 1 ]]; then
+                    last_reason="published latestVersion is '${LATEST_VERSION}', which is older than released '${VERSION}'"
+                  elif [[ "${rc}" -eq 2 ]]; then
+                    last_reason="published latestVersion '${LATEST_VERSION}' or target '${VERSION}' is not valid semver"
+                  else
+                    last_reason="semver comparison failed with unexpected exit code ${rc}"
+                  fi
+                fi
+              else
+                last_reason="scafctl catalog index show returned non-array or invalid JSON"
+              fi
+            else
+              last_reason="scafctl catalog index show exited non-zero"
+            fi
+
+            if [[ "${attempt}" -gt "${#delays[@]}" ]]; then
+              echo "::error::Published catalog-index at ${CATALOG_REGISTRY} does not reflect solution/plugin-template@${VERSION} (${last_reason})."
+              exit 1
+            fi
+
+            delay="${delays[$((attempt - 1))]}"
+            echo "::warning::catalog-index verification attempt ${attempt} failed (${last_reason}); retrying in ${delay}s..."
+            sleep "${delay}"
+          done
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           generate_release_notes: true

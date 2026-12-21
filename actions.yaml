@@ -1,0 +1,98 @@
+apiVersion: scafctl.io/v1
+kind: Solution
+
+metadata:
+  name: scafctl-solution-plugin-template-actions
+  version: 1.0.0
+  displayName: scafctl-solution-plugin-template Actions
+  description: Lint, test, validate, and local packaging actions for scafctl-solution-plugin-template.
+  category: developer-tools
+  tags:
+    - ci
+    - lint
+    - test
+    - validate
+    - plugin-template
+
+bundle:
+  plugins:
+    - name: exec
+      kind: provider
+      version: ">=0.7.1"
+
+spec:
+  workflow:
+    env:
+      SCAFCTL_MIN_VERSION: "0.47.0"
+    actions:
+      lint:
+        description: Validate actions.yaml and scafctl/solution.yaml
+        explicit: true
+        provider: exec
+        inputs:
+          command: scafctl
+          args:
+            - validate
+            - -f
+            - actions.yaml
+            - -f
+            - scafctl/solution.yaml
+            - --no-color
+          echo: true
+
+      test:
+        description: Run inline solution functional tests
+        explicit: true
+        provider: exec
+        inputs:
+          command: scafctl
+          args:
+            - test
+            - functional
+            - -f
+            - scafctl/solution.yaml
+            - --no-color
+            - --concurrency
+            - "4"
+          echo: true
+
+      validate:
+        description: Scaffold provider and auth-handler plugins and run generated CI checks
+        explicit: true
+        provider: exec
+        inputs:
+          command: bash
+          args:
+            - scripts/validate-output.sh
+          echo: true
+
+      package-local:
+        description: Package plugin-template into the local catalog for out-of-tree testing
+        explicit: true
+        provider: exec
+        inputs:
+          command: scafctl
+          args:
+            - package
+            - solution
+            - -f
+            - scafctl/solution.yaml
+            - --name
+            - plugin-template
+            - --version
+            - 0.0.0-local
+            - --no-cache
+            - --force
+          echo: true
+
+      ci:
+        description: Full local CI pipeline (lint, test, and validate)
+        explicit: true
+        dependsOn:
+          - lint
+          - test
+          - validate
+        provider: message
+        inputs:
+          type: success
+          message: "CI checks passed (lint, test, validate)."

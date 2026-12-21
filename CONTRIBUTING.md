@@ -5,15 +5,14 @@ Thank you for your interest in contributing!
 ## Prerequisites
 
 - [scafctl CLI](https://github.com/oakwood-commons/scafctl/releases) (>= 0.47.0)
-- [Task](https://taskfile.dev/installation/) (go-task runner)
-- Go 1.27+ (only needed for `task validate`)
+- Go 1.27.5+ and golangci-lint (needed for `scafctl run action validate`)
 
 ## Development Workflow
 
 1. Fork and clone the repository
 2. Create a feature branch: `git checkout -b feat/my-change`
 3. Make your changes
-4. Run the CI pipeline locally: `task ci`
+4. Run the CI pipeline locally: `scafctl run action ci`
 5. Commit with DCO sign-off: `git commit -s -S -m "feat: my change"`
 6. Push and open a pull request
 
@@ -25,23 +24,25 @@ All commits must:
 - Be GPG/SSH signed (`-S`)
 - Include DCO sign-off (`-s` / `Signed-off-by:` line)
 
-```bash
+~~~bash
 git commit -s -S -m "feat: add new template for X"
-```
+~~~
 
 ## Running Tests
 
-```bash
-task lint       # Lint the solution YAML
-task test       # Run functional tests (CEL assertions)
-task validate   # Render output and verify it compiles
-task ci         # Full pipeline
-```
+~~~bash
+scafctl run action lint       # Validate actions.yaml and scafctl/solution.yaml
+scafctl run action test       # Run functional tests (CEL assertions)
+scafctl run action validate   # Render output and verify generated projects pass CI
+scafctl run action ci         # Full pipeline
+~~~
 
 ## Solution Structure
 
 - `scafctl/solution.yaml` -- Solution specification (resolvers, workflow, testing)
 - `scafctl/templates/` -- Go template files (using `<%` / `%>` delimiters)
+- `scafctl/static/` -- Static scaffold files (`REVIEW.md`, `.github/`)
+- `actions.yaml` -- Root scafctl action definitions
 
 ## Template Conventions
 

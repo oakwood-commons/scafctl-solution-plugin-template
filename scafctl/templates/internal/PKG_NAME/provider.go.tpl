@@ -99,10 +99,32 @@ func (p *Plugin) ExecuteProvider(_ context.Context, providerName string, input m
 	value, _ := input["value"].(string)
 
 	// TODO: implement your provider logic here
+	data := map[string]any{
+		"result": value,
+	}
+<%- $needsSuccess := false -%>
+<%- $needsValidation := false -%>
+<%- $needsAuth := false -%>
+<%- range .capability_consts -%>
+  <%- if or (eq . "sdkprovider.CapabilityAction") (eq . "sdkprovider.CapabilityState") (eq . "sdkprovider.CapabilityKubeconfig") -%><%- $needsSuccess = true -%><%- end -%>
+  <%- if eq . "sdkprovider.CapabilityValidation" -%><%- $needsValidation = true -%><%- end -%>
+  <%- if eq . "sdkprovider.CapabilityAuthentication" -%><%- $needsAuth = true -%><%- end -%>
+<%- end -%>
+<%- if $needsSuccess %>
+	data["success"] = true
+	data["data"] = value
+<%- end -%>
+<%- if $needsValidation %>
+	data["valid"] = true
+	data["errors"] = []any{}
+<%- end -%>
+<%- if $needsAuth %>
+	data["authenticated"] = false
+	data["token"] = ""
+<%- end %>
+
 	return &sdkprovider.Output{
-		Data: map[string]any{
-			"result": value,
-		},
+		Data: data,
 	}, nil
 }
 

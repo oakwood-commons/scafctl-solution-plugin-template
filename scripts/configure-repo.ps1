@@ -7,9 +7,26 @@
 #>
 $ErrorActionPreference = 'Stop'
 
-$Owner = 'oakwood-commons'
-$Repo = 'scafctl-solution-plugin-template'
-$Full = "$Owner/$Repo"
+$Full = if ($args.Count -gt 0) { $args[0] } elseif ($env:FULL) { $env:FULL } else { 'oakwood-commons/scafctl-solution-plugin-template' }
+$Owner = ($Full -split '/')[0]
+
+if ($Full -eq 'oakwood-commons/scafctl-solution-plugin-template') {
+    $RequiredChecksJson = @'
+          { "context": "lint-and-test" },
+          { "context": "validate-output (provider)" },
+          { "context": "validate-output (auth-handler)" }
+'@
+    $RequiredChecksDisplay = 'lint-and-test, validate-output (provider), validate-output (auth-handler)'
+}
+else {
+    $RequiredChecksJson = @'
+          { "context": "CI / DCO" },
+          { "context": "CI / Lint" },
+          { "context": "CI / Test" },
+          { "context": "CI / Validate" }
+'@
+    $RequiredChecksDisplay = 'CI / DCO, CI / Lint, CI / Test, CI / Validate'
+}
 
 Write-Host "Configuring $Full..."
 
@@ -36,9 +53,18 @@ Write-Host '  Requiring web commit sign-off...'
 & gh api -X PATCH "repos/$Full" -f web_commit_signoff_required=true
 if ($LASTEXITCODE -ne 0) { throw "Failed to set web commit sign-off" }
 
-# ── Branch Ruleset ────────────────────────────────────────────────────────────
-Write-Host '  Creating branch ruleset...'
-$branchRuleset = @'
+# ── Branch & Tag Rulesets ─────────────────────────────────────────────────────
+if ($Owner -eq 'oakwood-commons' -and $Full -ne 'oakwood-commons/scafctl-solution-plugin-template') {
+    Write-Host "  Skipping per-repo rulesets for $Full (managed by oakwood-commons org-config)."
+}
+else {
+    $existingRulesets = & gh api "repos/$Full/rulesets" --jq '.[].name' 2>$null
+    if ($existingRulesets -and ($existingRulesets -contains 'main branch protection')) {
+        Write-Host "  Branch ruleset already exists, skipping (verify required checks: $RequiredChecksDisplay)."
+    }
+    else {
+        Write-Host '  Creating branch ruleset...'
+        $branchRuleset = @"
 {
   "name": "main branch protection",
   "target": "branch",
@@ -52,9 +78,7 @@ $branchRuleset = @'
       "parameters": {
         "strict_required_status_checks_policy": true,
         "required_status_checks": [
-          { "context": "lint-and-test" },
-          { "context": "validate-output (provider)" },
-          { "context": "validate-output (auth-handler)" }
+$RequiredChecksJson
         ]
       }
     },
@@ -73,13 +97,17 @@ $branchRuleset = @'
     { "type": "non_fast_forward" }
   ]
 }
-'@
-$branchRuleset | & gh api -X POST "repos/$Full/rulesets" --input -
-if ($LASTEXITCODE -ne 0) { throw "Failed to create branch ruleset" }
+"@
+        $branchRuleset | & gh api -X POST "repos/$Full/rulesets" --input -
+        if ($LASTEXITCODE -ne 0) { throw "Failed to create branch ruleset" }
+    }
 
-# ── Tag Ruleset ───────────────────────────────────────────────────────────────
-Write-Host '  Creating tag ruleset...'
-$tagRuleset = @'
+    if ($existingRulesets -and ($existingRulesets -contains 'version tag protection')) {
+        Write-Host '  Tag ruleset already exists, skipping.'
+    }
+    else {
+        Write-Host '  Creating tag ruleset...'
+        $tagRuleset = @'
 {
   "name": "version tag protection",
   "target": "tag",
@@ -88,12 +116,15 @@ $tagRuleset = @'
     "ref_name": { "include": ["refs/tags/v*"], "exclude": [] }
   },
   "rules": [
+    { "type": "deletion" },
     { "type": "non_fast_forward" }
   ]
 }
 '@
-$tagRuleset | & gh api -X POST "repos/$Full/rulesets" --input -
-if ($LASTEXITCODE -ne 0) { throw "Failed to create tag ruleset" }
+        $tagRuleset | & gh api -X POST "repos/$Full/rulesets" --input -
+        if ($LASTEXITCODE -ne 0) { throw "Failed to create tag ruleset" }
+    }
+}
 
 # ── Security Features ─────────────────────────────────────────────────────────
 Write-Host '  Enabling vulnerability alerts...'
@@ -101,8 +132,8 @@ Write-Host '  Enabling vulnerability alerts...'
 Write-Host '  Enabling automated security fixes...'
 & gh api -X PUT "repos/$Full/automated-security-fixes" 2>$null
 
-# ── Copilot Autofix / Code Scanning ──────────────────────────────────────────
-Write-Host '  Enabling code scanning (Copilot Autofix)...'
+# ── Copilot Autofix / Code Scanning / CodeQL Default Setup ────────────────────
+Write-Host '  Enabling advanced security and secret scanning...'
 $securityConfig = @'
 {
   "security_and_analysis": {
@@ -115,6 +146,18 @@ $securityConfig = @'
 $securityConfig | & gh api -X PATCH "repos/$Full" --input - 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host '  (code scanning may require manual enablement)'
+}
+
+Write-Host '  Enabling CodeQL Default Setup...'
+$codeqlConfig = @'
+{
+  "state": "configured",
+  "query_suite": "default"
+}
+'@
+$codeqlConfig | & gh api -X PATCH "repos/$Full/code-scanning/default-setup" --input - 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host '  (CodeQL Default Setup may require manual enablement)'
 }
 
 # ── Labels ────────────────────────────────────────────────────────────────────

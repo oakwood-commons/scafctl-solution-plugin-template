@@ -29,24 +29,24 @@ Check `metadata.version` in the solution YAML. Ask the user:
 
 The version can be overridden at build time with `--version`.
 
-### Step 3: Build the Solution
+### Step 3: Package the Solution
 
-Prefer `task publish VERSION=<version>` (which enforces `SCAFCTL_MIN_VERSION`, passes `--no-cache`, verifies bundled files are present, pushes, and updates the catalog index). If running `scafctl` steps manually, pass `--no-cache` and confirm the output reports bundled files:
-
-~~~
-scafctl build solution -f ./scafctl/solution.yaml --no-cache
-~~~
-
-Or with an explicit version:
+Pass `--no-cache` and confirm the output reports bundled files (`bundle.fileCount > 0`):
 
 ~~~
-scafctl build solution -f ./scafctl/solution.yaml --version 1.0.0 --no-cache
+scafctl package solution -f ./scafctl/solution.yaml --no-cache
+~~~
+
+Or with an explicit name and version:
+
+~~~
+scafctl package solution -f ./scafctl/solution.yaml --name plugin-template --version 1.0.0 --no-cache --force -o json
 ~~~
 
 Use `--dry-run` first to preview what will be bundled:
 
 ~~~
-scafctl build solution -f ./scafctl/solution.yaml --dry-run
+scafctl package solution -f ./scafctl/solution.yaml --dry-run
 ~~~
 
 ### Step 4: Choose the Target Catalog

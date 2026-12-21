@@ -1,4 +1,5 @@
 name: CI
+
 on:
   pull_request:
     branches: [main]
@@ -7,56 +8,119 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions: {}
 
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install Task
-        uses: arduino/setup-task@v3
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install scafctl
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          LATEST=$(curl -s https://api.github.com/repos/oakwood-commons/scafctl/releases/latest | jq -r .tag_name)
-          curl -sSL "https://github.com/oakwood-commons/scafctl/releases/download/${LATEST}/scafctl_${LATEST#v}_Linux_x86_64.tar.gz" | tar xz -C /tmp
-          sudo mv /tmp/scafctl /usr/local/bin/
+          set -euo pipefail
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${TMP_DIR}"' EXIT
+
+          gh release download \
+            --repo oakwood-commons/scafctl \
+            --pattern 'scafctl_*_Linux_x86_64.tar.gz' \
+            --pattern 'scafctl_*_SHA256SUMS' \
+            --dir "${TMP_DIR}"
+
+          (
+            cd "${TMP_DIR}"
+            sha256sum --ignore-missing -c scafctl_*_SHA256SUMS
+          )
+
+          tar xzf "${TMP_DIR}"/scafctl_*_Linux_x86_64.tar.gz -C "${TMP_DIR}"
+          sudo install -m 0755 "${TMP_DIR}/scafctl" /usr/local/bin/scafctl
           scafctl version
+          scafctl plugins install -f actions.yaml
           scafctl plugins install -f scafctl/solution.yaml
 
+      - name: Validate actions.yaml
+        run: scafctl validate -f actions.yaml
+
       - name: Lint
-        run: task lint
+        run: scafctl run action lint
 
       - name: Test
-        run: task test
+        run: scafctl run action test
 
   validate-output:
     runs-on: ubuntu-latest
     needs: [lint-and-test]
+    timeout-minutes: 25
+    permissions:
+      contents: read
     strategy:
       matrix:
         plugin_type: [provider, auth-handler]
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: "1.27.4"
+          persist-credentials: false
 
-      - name: Install Task
-        uses: arduino/setup-task@v3
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false
 
-      - name: Install scafctl
+      - name: Install scafctl and golangci-lint
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          LATEST=$(curl -s https://api.github.com/repos/oakwood-commons/scafctl/releases/latest | jq -r .tag_name)
-          curl -sSL "https://github.com/oakwood-commons/scafctl/releases/download/${LATEST}/scafctl_${LATEST#v}_Linux_x86_64.tar.gz" | tar xz -C /tmp
-          sudo mv /tmp/scafctl /usr/local/bin/
+          set -euo pipefail
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${TMP_DIR}"' EXIT
+
+          gh release download \
+            --repo oakwood-commons/scafctl \
+            --pattern 'scafctl_*_Linux_x86_64.tar.gz' \
+            --pattern 'scafctl_*_SHA256SUMS' \
+            --dir "${TMP_DIR}"
+
+          gh release download v2.15.0 \
+            --repo golangci/golangci-lint \
+            --pattern 'golangci-lint-2.15.0-linux-amd64.tar.gz' \
+            --pattern 'golangci-lint-2.15.0-checksums.txt' \
+            --dir "${TMP_DIR}"
+
+          (
+            cd "${TMP_DIR}"
+            sha256sum --ignore-missing -c scafctl_*_SHA256SUMS
+            sha256sum --ignore-missing -c golangci-lint-2.15.0-checksums.txt
+          )
+
+          tar xzf "${TMP_DIR}"/scafctl_*_Linux_x86_64.tar.gz -C "${TMP_DIR}"
+          sudo install -m 0755 "${TMP_DIR}/scafctl" /usr/local/bin/scafctl
+
+          tar xzf "${TMP_DIR}/golangci-lint-2.15.0-linux-amd64.tar.gz" -C "${TMP_DIR}"
+          sudo install -m 0755 "${TMP_DIR}/golangci-lint-2.15.0-linux-amd64/golangci-lint" /usr/local/bin/golangci-lint
+
           scafctl version
+          golangci-lint --version
+          scafctl plugins install -f actions.yaml
           scafctl plugins install -f scafctl/solution.yaml
 
       - name: Validate ${{ matrix.plugin_type }} output
-        run: task validate
+        run: scafctl run action validate
         env:
           VALIDATE_PLUGIN_TYPE: ${{ matrix.plugin_type }}
