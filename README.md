@@ -124,7 +124,7 @@ scafctl-plugin-myecho/
     agents/go-reviewer.agent.md, go-fixer.agent.md, pr-reviewer.agent.md
     prompts/go-review.prompt.md, pr-review.prompt.md, provider-*.prompt.md, auth-handler-*.prompt.md
     instructions/go-conventions.instructions.md, go-testing.instructions.md, scafctl-provider.instructions.md, scafctl-auth-handler.instructions.md
-    CODEOWNERS, SECURITY.md, dependabot.yml, copilot-instructions.md
+    CODEOWNERS, SECURITY.md, copilot-instructions.md
     ISSUE_TEMPLATE/bug_report.md, feature_request.md
     PULL_REQUEST_TEMPLATE.md
   cmd/scafctl-plugin-myecho/main.go
@@ -146,7 +146,7 @@ Same structure but with `auth_handler.go` / `auth_handler_test.go` instead of
 - **Provider and auth-handler** plugin types
 - **Complete GitHub Actions CI/CD** (delegating to shared `go-ci.yml@v1` and `plugin-release.yml@v1`)
 - **Branch and tag protection** rulesets (when `create_repo=true`, skipped on `oakwood-commons` where org-config manages rulesets)
-- **Dependabot** for dependency updates
+- **Centralized Renovate** dependency updates (`oakwood-commons/renovate` on `oakwood-commons`) with GitHub vulnerability alerts enabled when `create_repo=true`
 - **CodeQL Default Setup** for security scanning (when `create_repo=true`)
 - **DCO enforcement** on all commits (via `go-ci.yml@v1`)
 - **GoReleaser v2** 6-platform builds (`linux`, `darwin`, `windows` x `amd64`, `arm64`) with keyless Cosign signing and `GITHUB_TOKEN` catalog publishing

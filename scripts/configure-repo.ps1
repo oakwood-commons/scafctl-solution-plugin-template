@@ -140,8 +140,6 @@ $RequiredChecksJson
 # ── Security Features ─────────────────────────────────────────────────────────
 Write-Host '  Enabling vulnerability alerts...'
 & gh api -X PUT "repos/$Full/vulnerability-alerts" 2>$null
-Write-Host '  Enabling automated security fixes...'
-& gh api -X PUT "repos/$Full/automated-security-fixes" 2>$null
 
 # ── Copilot Autofix / Code Scanning / CodeQL Default Setup ────────────────────
 Write-Host '  Enabling advanced security and secret scanning...'
