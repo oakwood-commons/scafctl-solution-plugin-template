@@ -16,7 +16,6 @@ if ($Full -eq 'oakwood-commons/scafctl-solution-plugin-template') {
           { "context": "validate-output (provider)" },
           { "context": "validate-output (auth-handler)" }
 '@
-    $RequiredChecksDisplay = 'lint-and-test, validate-output (provider), validate-output (auth-handler)'
 }
 else {
     $RequiredChecksJson = @'
@@ -25,7 +24,34 @@ else {
           { "context": "CI / Test" },
           { "context": "CI / Validate" }
 '@
-    $RequiredChecksDisplay = 'CI / DCO, CI / Lint, CI / Test, CI / Validate'
+}
+
+function Invoke-ReconcileRuleset {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $Payload
+    )
+
+    $rulesetsJson = & gh api "repos/$Full/rulesets?includes_parents=false"
+    if ($LASTEXITCODE -ne 0) { throw "Failed to query rulesets for $Full" }
+    $existingId = $null
+    if ($rulesetsJson) {
+        $match = ($rulesetsJson | ConvertFrom-Json) | Where-Object { $_.name -eq $Name -and $_.source_type -eq 'Repository' } | Select-Object -First 1
+        if ($match) {
+            $existingId = $match.id
+        }
+    }
+
+    if ($existingId) {
+        Write-Host "  Updating ruleset '$Name' (id=$existingId)..."
+        $Payload | & gh api -X PUT "repos/$Full/rulesets/$existingId" --input - | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Failed to update ruleset '$Name'" }
+    }
+    else {
+        Write-Host "  Creating ruleset '$Name'..."
+        $Payload | & gh api -X POST "repos/$Full/rulesets" --input - | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Failed to create ruleset '$Name'" }
+    }
 }
 
 Write-Host "Configuring $Full..."
@@ -58,13 +84,7 @@ if ($Owner -eq 'oakwood-commons' -and $Full -ne 'oakwood-commons/scafctl-solutio
     Write-Host "  Skipping per-repo rulesets for $Full (managed by oakwood-commons org-config)."
 }
 else {
-    $existingRulesets = & gh api "repos/$Full/rulesets" --jq '.[].name' 2>$null
-    if ($existingRulesets -and ($existingRulesets -contains 'main branch protection')) {
-        Write-Host "  Branch ruleset already exists, skipping (verify required checks: $RequiredChecksDisplay)."
-    }
-    else {
-        Write-Host '  Creating branch ruleset...'
-        $branchRuleset = @"
+    $branchRuleset = @"
 {
   "name": "main branch protection",
   "target": "branch",
@@ -98,16 +118,9 @@ $RequiredChecksJson
   ]
 }
 "@
-        $branchRuleset | & gh api -X POST "repos/$Full/rulesets" --input -
-        if ($LASTEXITCODE -ne 0) { throw "Failed to create branch ruleset" }
-    }
+    Invoke-ReconcileRuleset -Name 'main branch protection' -Payload $branchRuleset
 
-    if ($existingRulesets -and ($existingRulesets -contains 'version tag protection')) {
-        Write-Host '  Tag ruleset already exists, skipping.'
-    }
-    else {
-        Write-Host '  Creating tag ruleset...'
-        $tagRuleset = @'
+    $tagRuleset = @'
 {
   "name": "version tag protection",
   "target": "tag",
@@ -121,9 +134,7 @@ $RequiredChecksJson
   ]
 }
 '@
-        $tagRuleset | & gh api -X POST "repos/$Full/rulesets" --input -
-        if ($LASTEXITCODE -ne 0) { throw "Failed to create tag ruleset" }
-    }
+    Invoke-ReconcileRuleset -Name 'version tag protection' -Payload $tagRuleset
 }
 
 # ── Security Features ─────────────────────────────────────────────────────────

@@ -23,6 +23,7 @@ git commit -s -S -m "feat: add new feature"
 ### Prerequisites
 
 - Go 1.27.5+
+- A cgo-compatible C compiler (such as `gcc` or `clang`; required for race-enabled tests via `-race` / `CGO_ENABLED=1`)
 - [scafctl](https://github.com/oakwood-commons/scafctl)
 - golangci-lint
 

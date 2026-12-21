@@ -1,7 +1,7 @@
 # scafctl-solution-plugin-template
 
 [![CI](https://github.com/oakwood-commons/scafctl-solution-plugin-template/actions/workflows/ci.yml/badge.svg)](https://github.com/oakwood-commons/scafctl-solution-plugin-template/actions/workflows/ci.yml)
-![scafctl >= 0.47.0](https://img.shields.io/badge/scafctl-%3E%3D%200.47.0-blue)
+![scafctl >= 0.50.0](https://img.shields.io/badge/scafctl-%3E%3D%200.50.0-blue)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 Scaffolds a complete scafctl plugin project (provider or auth-handler) with source
@@ -10,7 +10,7 @@ AI instructions.
 
 ## Prerequisites
 
-- [scafctl CLI](https://github.com/oakwood-commons/scafctl/releases) >= 0.47.0
+- [scafctl CLI](https://github.com/oakwood-commons/scafctl/releases) >= 0.50.0
 - Go 1.27.5+ (only needed if running locally without `create_repo=true`)
 - [gh CLI](https://cli.github.com/) (only needed if using `create_repo=true`)
 
@@ -182,9 +182,11 @@ Tagged releases (`v*`) trigger `.github/workflows/release.yml`, which packages t
 To test packaging and catalog execution locally:
 
 ~~~bash
-scafctl package solution -f scafctl/solution.yaml --name plugin-template --version 1.0.0 --no-cache --force
-scafctl catalog push solution plugin-template@1.0.0 --catalog oci://ghcr.io/oakwood-commons --force
-scafctl catalog index push --catalog oci://ghcr.io/oakwood-commons
+scafctl run action package-local
+scafctl run solution --catalog local plugin-template@0.0.0-local \
+  -r name=scafctl-plugin-myecho \
+  -r module=github.com/myorg/scafctl-plugin-myecho \
+  -r description="Echoes input values"
 ~~~
 
 ## Examples

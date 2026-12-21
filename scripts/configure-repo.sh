@@ -14,7 +14,6 @@ if [ "${FULL}" = "oakwood-commons/scafctl-solution-plugin-template" ]; then
     { "context": "validate-output (provider)" },
     { "context": "validate-output (auth-handler)" }
   ]'
-  REQUIRED_CHECKS_DISPLAY="lint-and-test, validate-output (provider), validate-output (auth-handler)"
 else
   REQUIRED_CHECKS_JSON='[
     { "context": "CI / DCO" },
@@ -22,8 +21,22 @@ else
     { "context": "CI / Test" },
     { "context": "CI / Validate" }
   ]'
-  REQUIRED_CHECKS_DISPLAY="CI / DCO, CI / Lint, CI / Test, CI / Validate"
 fi
+
+reconcile_ruleset() {
+  local name="$1"
+  local payload="$2"
+  local existing_id
+
+  existing_id="$(gh api "repos/${FULL}/rulesets?includes_parents=false" --jq "[.[] | select(.name == \"${name}\" and .source_type == \"Repository\") | .id][0] // empty")"
+  if [ -n "${existing_id}" ]; then
+    echo "  Updating ruleset '${name}' (id=${existing_id})..."
+    printf '%s\n' "${payload}" | gh api -X PUT "repos/${FULL}/rulesets/${existing_id}" --input - >/dev/null
+  else
+    echo "  Creating ruleset '${name}'..."
+    printf '%s\n' "${payload}" | gh api -X POST "repos/${FULL}/rulesets" --input - >/dev/null
+  fi
+}
 
 echo "Configuring ${FULL}..."
 
@@ -52,12 +65,7 @@ gh api -X PATCH "repos/${FULL}" \
 if [ "${OWNER}" = "oakwood-commons" ] && [ "${FULL}" != "oakwood-commons/scafctl-solution-plugin-template" ]; then
   echo "  Skipping per-repo rulesets for ${FULL} (managed by oakwood-commons org-config)."
 else
-  if gh api "repos/${FULL}/rulesets" --jq '.[].name' 2>/dev/null | grep -qx "main branch protection"; then
-    echo "  Branch ruleset already exists, skipping (verify required checks: ${REQUIRED_CHECKS_DISPLAY})."
-  else
-    echo "  Creating branch ruleset..."
-    gh api -X POST "repos/${FULL}/rulesets" \
-      --input - <<EOF
+  BRANCH_RULESET_PAYLOAD="$(cat <<EOF
 {
   "name": "main branch protection",
   "target": "branch",
@@ -89,15 +97,10 @@ else
   ]
 }
 EOF
-  fi
+)"
+  reconcile_ruleset "main branch protection" "${BRANCH_RULESET_PAYLOAD}"
 
-  if gh api "repos/${FULL}/rulesets" --jq '.[].name' 2>/dev/null | grep -qx "version tag protection"; then
-    echo "  Tag ruleset already exists, skipping."
-  else
-    echo "  Creating tag ruleset..."
-    gh api -X POST "repos/${FULL}/rulesets" \
-      --input - <<'EOF'
-{
+  TAG_RULESET_PAYLOAD='{
   "name": "version tag protection",
   "target": "tag",
   "enforcement": "active",
@@ -108,9 +111,8 @@ EOF
     { "type": "deletion" },
     { "type": "non_fast_forward" }
   ]
-}
-EOF
-  fi
+}'
+  reconcile_ruleset "version tag protection" "${TAG_RULESET_PAYLOAD}"
 fi
 
 # ── Security Features ─────────────────────────────────────────────────────────

@@ -72,6 +72,36 @@ func TestExecuteProvider(t *testing.T) {
 			data, ok := out.Data.(map[string]any)
 			require.True(t, ok, "expected Data to be map[string]any")
 			assert.Equal(t, tt.want, data["result"])
+<%- $needsSuccess := false -%>
+<%- $needsValidation := false -%>
+<%- $needsAuth := false -%>
+<%- range .capability_consts -%>
+  <%- if or (eq . "sdkprovider.CapabilityAction") (eq . "sdkprovider.CapabilityState") (eq . "sdkprovider.CapabilityKubeconfig") -%><%- $needsSuccess = true -%><%- end -%>
+  <%- if eq . "sdkprovider.CapabilityValidation" -%><%- $needsValidation = true -%><%- end -%>
+  <%- if eq . "sdkprovider.CapabilityAuthentication" -%><%- $needsAuth = true -%><%- end -%>
+<%- end -%>
+<%- if $needsSuccess %>
+			successVal, hasSuccess := data["success"].(bool)
+			require.True(t, hasSuccess, "expected success to be bool")
+			assert.True(t, successVal)
+			assert.Equal(t, tt.want, data["data"])
+<%- end -%>
+<%- if $needsValidation %>
+			validVal, hasValid := data["valid"].(bool)
+			require.True(t, hasValid, "expected valid to be bool")
+			assert.True(t, validVal)
+			errorsVal, hasErrors := data["errors"].([]any)
+			require.True(t, hasErrors, "expected errors to be []any")
+			assert.Empty(t, errorsVal)
+<%- end -%>
+<%- if $needsAuth %>
+			authVal, hasAuth := data["authenticated"].(bool)
+			require.True(t, hasAuth, "expected authenticated to be bool")
+			assert.False(t, authVal)
+			tokenVal, hasToken := data["token"].(string)
+			require.True(t, hasToken, "expected token to be string")
+			assert.Empty(t, tokenVal)
+<%- end %>
 		})
 	}
 }

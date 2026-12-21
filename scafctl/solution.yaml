@@ -371,6 +371,69 @@ spec:
                   ? __self.replace("-", " ") + " Auth Handler"
                   : __self.replace("-", " ") + " Provider"
 
+    actions_metadata_name:
+      description: "Actions solution metadata.name capped at 60 characters"
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                rslvr: name
+      transform:
+        with:
+          - provider: cel
+            inputs:
+              expression: 'regex.replace(size(__self) > 52 ? __self.substring(0, 52) : __self, "-+$", "") + "-actions"'
+
+    actions_display_name:
+      description: "Actions solution metadata.displayName capped at 80 characters"
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                rslvr: name
+      transform:
+        with:
+          - provider: cel
+            inputs:
+              expression: '(size(__self) > 72 ? regex.replace(__self.substring(0, 72), "-+$", "") : __self) + " Actions"'
+
+    example_metadata_name:
+      description: "Example solution metadata.name capped at 60 characters"
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: '_.plugin_type == "auth-handler" ? _.handler_name : _.provider_name'
+      transform:
+        with:
+          - provider: cel
+            inputs:
+              expression: 'regex.replace(size(__self) > 52 ? __self.substring(0, 52) : __self, "-+$", "") + "-example"'
+
+    example_display_name:
+      description: "Example solution metadata.displayName capped at 80 characters"
+      type: string
+      resolve:
+        with:
+          - provider: static
+            inputs:
+              value:
+                expr: '_.plugin_type == "auth-handler" ? _.handler_name : _.provider_name'
+      transform:
+        with:
+          - provider: cel
+            inputs:
+              expression: >-
+                _.plugin_type == "auth-handler"
+                  ? ((size(__self.replace("-", " ")) > 59 ? __self.replace("-", " ").substring(0, 59).trim() : __self.replace("-", " ")) + " Auth Handler Example")
+                  : ((size(__self.replace("-", " ")) > 63 ? __self.replace("-", " ").substring(0, 63).trim() : __self.replace("-", " ")) + " Provider Example")
+
     # ── Load Templates ───────────────────────────────────────────────────────
     template_files:
       description: "Read all .tpl template files from disk"
@@ -427,6 +490,10 @@ spec:
         - capabilities
         - capability_consts
         - display_name
+        - actions_metadata_name
+        - actions_display_name
+        - example_metadata_name
+        - example_display_name
         - plugin_type
         - registry_owner
         - codeowners
@@ -458,6 +525,14 @@ spec:
                   rslvr: capability_consts
                 display_name:
                   rslvr: display_name
+                actions_metadata_name:
+                  rslvr: actions_metadata_name
+                actions_display_name:
+                  rslvr: actions_display_name
+                example_metadata_name:
+                  rslvr: example_metadata_name
+                example_display_name:
+                  rslvr: example_display_name
                 plugin_type:
                   rslvr: plugin_type
                 registry_owner:
@@ -1164,7 +1239,7 @@ spec:
             message: "ai-only mode should not emit generated Go source files"
 
       renders-state-kubeconfig-provider:
-        description: Verify state and kubeconfig provider templates generate compliant OutputSchemas and example solution
+        description: Verify state and kubeconfig provider templates generate compliant OutputSchemas, tests, and example solution
         command: [run, resolver, output_files]
         args: ["-o", "json", "--on-validation-error", "error", "-r", "name=scafctl-plugin-k8s", "-r", "module=github.com/test/scafctl-plugin-k8s", "-r", "description=State and kubeconfig provider", "-r", "capabilities=state,kubeconfig", "-r", "create_repo=false", "-r", "repo_visibility=public", "-r", "plugin_type=provider"]
         tags: [plugin-template]
@@ -1173,8 +1248,61 @@ spec:
             message: "state,kubeconfig provider resolver run should succeed"
           - expression: '__output.output_files.exists(e, e.path == "internal/k8s/provider.go" && e.content.contains("sdkprovider.CapabilityState") && e.content.contains("sdkprovider.CapabilityKubeconfig") && e.content.contains("\"success\": {Type: \"boolean\"}") && e.content.contains("data[\"success\"] = true"))'
             message: "state,kubeconfig provider should emit CapabilityState, CapabilityKubeconfig, and success OutputSchemas"
+          - expression: '__output.output_files.exists(e, e.path == "internal/k8s/provider_test.go" && e.content.contains("data[\"success\"].(bool)") && e.content.contains("data[\"data\"]"))'
+            message: "state,kubeconfig provider_test.go should assert capability-specific success and data fields"
           - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("name: k8s") && e.content.contains("kind: provider"))'
             message: "state,kubeconfig provider should emit a valid examples/solution.yaml"
+
+      renders-from-transform-validation-example:
+        description: Verify from,transform,validation example unwraps provider map output via result before downstream stages
+        command: [run, resolver, output_files]
+        args: ["-o", "json", "--on-validation-error", "error", "-r", "name=scafctl-plugin-ftv", "-r", "module=github.com/test/scafctl-plugin-ftv", "-r", "description=FTV provider", "-r", "capabilities=from,transform,validation", "-r", "create_repo=false", "-r", "repo_visibility=public", "-r", "plugin_type=provider"]
+        tags: [plugin-template]
+        assertions:
+          - expression: __exitCode == 0
+            message: "from,transform,validation resolver run should succeed"
+          - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("string(__self.result)") && e.content.contains("string(_.exampleValue.result)"))'
+            message: "from,transform,validation example should unwrap __self.result and _.exampleValue.result"
+          - expression: '__output.output_files.exists(e, e.path == "internal/ftv/provider_test.go" && e.content.contains("data[\"valid\"].(bool)") && e.content.contains("data[\"errors\"].([]any)"))'
+            message: "validation provider_test.go should assert valid and errors fields"
+
+      renders-max-length-provider-names:
+        description: Verify 60-char provider names stay within metadata.name (<=60) and displayName (<=80) limits
+        command: [run, resolver]
+        args: ["-o", "json", "--on-validation-error", "error", "-r", "name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbb", "-r", "module=github.com/test/max-provider", "-r", "description=Max length provider", "-r", "capabilities=from", "-r", "create_repo=false", "-r", "repo_visibility=public", "-r", "plugin_type=provider"]
+        tags: [plugin-template]
+        assertions:
+          - expression: __exitCode == 0
+            message: "60-char provider name should resolve cleanly"
+          - expression: 'size(__output.actions_metadata_name) <= 60 && !__output.actions_metadata_name.contains("--actions")'
+            message: "actions_metadata_name must be <= 60 chars with trailing hyphens stripped before -actions"
+          - expression: 'size(__output.actions_display_name) <= 80'
+            message: "actions_display_name must be <= 80 chars"
+          - expression: 'size(__output.example_metadata_name) <= 60 && !__output.example_metadata_name.contains("--example")'
+            message: "example_metadata_name must be <= 60 chars with trailing hyphens stripped before -example"
+          - expression: 'size(__output.example_display_name) <= 80'
+            message: "example_display_name must be <= 80 chars"
+          - expression: '__output.output_files.exists(e, e.path == "actions.yaml" && e.content.contains("name: " + __output.actions_metadata_name))'
+            message: "Rendered actions.yaml should use capped actions_metadata_name"
+          - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("name: " + __output.example_metadata_name) && e.content.contains("displayName: " + __output.example_display_name))'
+            message: "Rendered examples/solution.yaml should use capped example_metadata_name and example_display_name"
+
+      renders-max-length-auth-handler-names:
+        description: Verify 60-char auth-handler names stay within metadata.name (<=60) and displayName (<=80) limits
+        command: [run, resolver]
+        args: ["-o", "json", "--on-validation-error", "error", "-r", "name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbb", "-r", "module=github.com/test/max-auth", "-r", "description=Max length auth handler", "-r", "create_repo=false", "-r", "repo_visibility=public", "-r", "plugin_type=auth-handler"]
+        tags: [plugin-template]
+        assertions:
+          - expression: __exitCode == 0
+            message: "60-char auth-handler name should resolve cleanly"
+          - expression: 'size(__output.actions_metadata_name) <= 60'
+            message: "auth-handler actions_metadata_name must be <= 60 chars"
+          - expression: 'size(__output.example_metadata_name) <= 60'
+            message: "auth-handler example_metadata_name must be <= 60 chars"
+          - expression: 'size(__output.example_display_name) <= 80'
+            message: "auth-handler example_display_name must be <= 80 chars (preventing 81-char overflow)"
+          - expression: '__output.output_files.exists(e, e.path == "examples/solution.yaml" && e.content.contains("name: " + __output.example_metadata_name) && e.content.contains("displayName: " + __output.example_display_name))'
+            message: "Rendered auth-handler examples/solution.yaml should use capped metadata fields"
 
       renders-auth-handler-templates:
         description: Verify auth-handler templates exclude provider files

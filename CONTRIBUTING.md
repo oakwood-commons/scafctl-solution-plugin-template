@@ -4,7 +4,7 @@ Thank you for your interest in contributing!
 
 ## Prerequisites
 
-- [scafctl CLI](https://github.com/oakwood-commons/scafctl/releases) (>= 0.47.0)
+- [scafctl CLI](https://github.com/oakwood-commons/scafctl/releases) (>= 0.50.0)
 - Go 1.27.5+ and golangci-lint (needed for `scafctl run action validate`)
 
 ## Development Workflow

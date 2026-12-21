@@ -2,9 +2,9 @@ apiVersion: scafctl.io/v1
 kind: Solution
 
 metadata:
-  name: <% .name %>-actions
+  name: <% .actions_metadata_name %>
   version: 1.0.0
-  displayName: <% .name %> Actions
+  displayName: <% .actions_display_name %>
   description: Build, format, lint, test, benchmark, and clean actions for <% .name %>.
   category: developer-tools
   tags:

@@ -13,9 +13,9 @@ apiVersion: scafctl.io/v1
 kind: Solution
 
 metadata:
-  name: <% .handler_name %>-example
+  name: <% .example_metadata_name %>
   version: 1.0.0
-  displayName: <% .display_name %> Example
+  displayName: <% .example_display_name %>
   description: Minimal example solution demonstrating the <% .handler_name %> auth handler plugin.
   category: examples
   tags:
@@ -72,9 +72,9 @@ apiVersion: scafctl.io/v1
 kind: Solution
 
 metadata:
-  name: <% .provider_name %>-example
+  name: <% .example_metadata_name %>
   version: 1.0.0
-  displayName: <% .display_name %> Example
+  displayName: <% .example_display_name %>
   description: Minimal example solution demonstrating the <% .provider_name %> provider plugin.
   category: examples
   tags:
